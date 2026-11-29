@@ -139,6 +139,12 @@
   align-items: center;
   justify-content: center;
   position: relative;
+
+  &.seleccionado {
+    outline: 3px solid #0000007c;
+    outline-offset: -3px;   // hacia adentro, para que no se corte
+    z-index: 2;
+  }
 }
 
 .item h4 {
@@ -308,4 +314,34 @@ th.ordenable:hover {
   align-items: center;
   gap: 8px;
   cursor: pointer;
+}
+
+.icono-esparcidor {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 45%;
+  height: auto;
+  color: #000;
+  pointer-events: none; /* que el clic pase a la casilla */
+}
+
+.select-shifting {
+  padding: 5px 10px;
+  border: 1px solid #B7B7B7;
+  border-radius: 6px;
+  background-color: #fff;
+  color: #334155;
+  font-size: 13px;
+  cursor: pointer;
+  outline: none;
+
+  &:focus {
+    border-color: #3975d7;
+  }
+
+  &:hover {
+    border-color: #94a3b8;
+  }
 }

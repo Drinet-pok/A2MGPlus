@@ -3,7 +3,7 @@ import { InfoDiaria } from '../../shared/components/info-diaria/info-diaria';
 import { PosicionEsparcidor } from './ultima-depositacion/models/posicion-esparcidor.model';
 import { UltimaDepositacionService } from './ultima-depositacion/services/ultima-depositacion';
 import { UltimaDepositacion } from './ultima-depositacion/ultima-depositacion';
-import {Humedad} from '../variables-operativas/humedad/humedad'
+import { Humedad } from '../variables-operativas/humedad/humedad'
 import { Georreferencia } from '../../shared/components/georreferencia/georreferencia';
 import { Grietas } from './ultima-depositacion/models/grietas.models';
 
@@ -22,6 +22,8 @@ type vistaOpertiva = 'depositacion' | 'nivelFreatico' | 'humedad';
   styleUrl: './variables-operativas.scss',
 })
 export class VariablesOperativas {
+
+  expandido = signal(true);
 
   vistaActual = signal<vistaOpertiva>('depositacion');
 

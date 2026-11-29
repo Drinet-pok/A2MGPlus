@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal, OnInit, input, model } from '@angular/core';
+import { Component, computed, inject, signal, OnInit, input, model, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { UltimaDepositacionService } from './services/ultima-depositacion';
 import { RegistroDepositacion, RegistroConDias } from './models/registro-depositacion.model';
@@ -12,6 +12,13 @@ interface BloqueRegistro {
   ugm: number;
   ugmClave: number; // 24, 30, etc.
   granulometria: number;
+}
+
+export interface Shifting {
+  id: string;
+  nombre: string;
+  desde: string; // 'yyyy-MM-dd'
+  hasta: string;
 }
 
 const MESAS_POR_BLOQUE = 10;
@@ -36,12 +43,34 @@ export class UltimaDepositacion implements OnInit {
 
   private readonly diasPorPeriodo = { semana: 7, mes: 30, shifting: 360 };
 
+  readonly shiftings: Shifting[] = [
+    { id: 'S17', nombre: 'Shifting 17', desde: '2026-01-01', hasta: '2026-03-31' },
+    { id: 'S18', nombre: 'Shifting 18', desde: '2026-04-01', hasta: '2026-11-30' },
+  ];
+
+  posicionEsparcidor = input<PosicionEsparcidor | null>(null);
+
+  mesaSeleccionada = signal<number | null>(null);
+
+  seleccionarMesa(n: number) {
+    this.mesaSeleccionada.update(actual => actual === n ? null : n); // clic otra vez = quitar filtro
+  }
+
+  seleccionarShifting(id: string) {
+    const s = this.shiftings.find(x => x.id === id);
+    if (!s) return;
+    this.cambiar({ desde: s.desde, hasta: s.hasta, periodo: null });
+  }
+
   private ultimaDepositacionService = inject(UltimaDepositacionService);
 
   expandido = signal(true);
 
+  expandidoEstado = output<boolean>();
+
   alternarExpandido() {
     this.expandido.update(valor => !valor);
+    this.expandidoEstado.emit(this.expandido());
   }
 
   filtro = signal<FiltroDatos>({
@@ -192,10 +221,12 @@ export class UltimaDepositacion implements OnInit {
 
   seleccionarBloque(numero: number) {
     this.bloqueSeleccionado.set(numero);
+    this.mesaSeleccionada.set(null);
   }
 
   volverAUltimaPosicion() {
     this.bloqueSeleccionado.set(null);
+    this.mesaSeleccionada.set(null);
   }
 
   lugarBloque = computed<string | null>(() => {
@@ -302,7 +333,8 @@ export class UltimaDepositacion implements OnInit {
 
   mesasOrdenadas = computed(() => {
     const columna = this.ordenColumna();
-    const lista = this.mesasBloque();
+    const mesa = this.mesaSeleccionada();
+    const lista = this.mesasBloque().filter(r => mesa === null || r.mesa === mesa);
 
     if (!columna) return lista;
 

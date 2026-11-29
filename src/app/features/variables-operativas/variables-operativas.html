@@ -23,15 +23,20 @@
         @switch (vistaActual()) {
 
         @case ('depositacion') {
-        <app-ultima-depositacion [bloqueActual]="bloqueActual()" [grietasSemana]="grietasSemana()"
-            [grietasPorBloque]="grietasPorBloque()" [(bloqueSeleccionado)]="bloqueSeleccionado">
+        <app-ultima-depositacion [bloqueActual]="bloqueActual()" [posicionEsparcidor]="ultimaPosicionEsparcidor()"
+            [grietasSemana]="grietasSemana()" [grietasPorBloque]="grietasPorBloque()"
+            [(bloqueSeleccionado)]="bloqueSeleccionado" (expandidoEstado)="expandido.set($event)">
+            @if (expandido()){
             <app-georreferencia />
+            }
         </app-ultima-depositacion>
         }
 
         @case ('humedad') {
         <app-humedad />
-        <app-georreferencia />
+            @if (expandido()){
+            <app-georreferencia />
+            }
         }
 
         @case ('nivelFreatico') {
