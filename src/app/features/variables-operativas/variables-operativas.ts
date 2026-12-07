@@ -6,6 +6,8 @@ import { UltimaDepositacion } from './ultima-depositacion/ultima-depositacion';
 import { Humedad } from '../variables-operativas/humedad/humedad'
 import { Georreferencia } from '../../shared/components/georreferencia/georreferencia';
 import { Grietas } from './ultima-depositacion/models/grietas.models';
+import { UltimaPosicionEsparcidorService } from '../../core/services/ultima-posicion-esparcidor';
+import { FeaturePosicionEsparcidor } from './ultima-depositacion/models/ultima-posicion-esparcidor.model';
 
 const MESAS_POR_BLOQUE = 10;
 const BLOQUES_POR_LUGAR = 330 / MESAS_POR_BLOQUE;
@@ -32,8 +34,12 @@ export class VariablesOperativas {
   }
 
   private ultimaDepositacionService = inject(UltimaDepositacionService);
+  private esparcidorService = inject(UltimaPosicionEsparcidorService);
+
 
   posicionEsparcidor = signal<PosicionEsparcidor[]>([]);
+  ultimaPosicionEsparcidorUnico = signal<FeaturePosicionEsparcidor | null>(null);
+
   cargandoPosicionEsparcidor = signal(true);
 
   ultimaPosicionEsparcidor = computed(() => {
@@ -47,14 +53,21 @@ export class VariablesOperativas {
 
   bloqueActual = computed<number | null>(() => {
     const pos = this.ultimaPosicionEsparcidor();
-    if (!pos) return null;
+    const esp = this.ultimaPosicionEsparcidorUnico();
+
+    console.log('Posición:', pos);
+    console.log('Esparcidor:', esp);
+    console.log('Lugar:', esp?.properties?.lugar);
+    console.log('Mesa GID:', esp?.properties?.mesa_gid);
+
+    if (!pos || !esp) return null;
 
     const indice = Math.min(
       BLOQUES_POR_LUGAR - 1,
-      Math.max(0, Math.ceil(pos.mesa / MESAS_POR_BLOQUE) - 1)
+      Math.max(0, Math.ceil(esp.properties.mesa_gid / MESAS_POR_BLOQUE) - 1)
     );
 
-    const offset = pos.lugar.toLowerCase() === 'barranco' ? BLOQUES_POR_LUGAR : 0;
+    const offset = pos.lugar === 'Barranco' ? 0 : BLOQUES_POR_LUGAR;
 
     return indice + 1 + offset;
   });
@@ -64,15 +77,7 @@ export class VariablesOperativas {
     () => this.bloqueSeleccionado() ?? this.bloqueActual()
   );
 
-  /*
-  seleccionarBloque(numero: number) {
-    this.bloqueSeleccionado.set(numero);
-  }
 
-  volverAUltimaPosicion() {
-    this.bloqueSeleccionado.set(null);
-  }
-  */
   calcularDias(fechaObjetivo: Date | string): number {
     const MS_POR_DIA = 1000 * 60 * 60 * 24;
 
@@ -135,6 +140,14 @@ export class VariablesOperativas {
 
     this.ultimaDepositacionService.obtenerGrietas().subscribe({
       next: (datos) => this.grietas.set(datos),
+    });
+
+    this.esparcidorService.obtenerUltimaPosicion().subscribe({
+      next: (feature) => {
+        console.log('Última posición del esparcidor:', feature);
+        this.ultimaPosicionEsparcidorUnico.set(feature);
+      },
+      error: (err) => console.error('Error al obtener última posición', err),
     });
   }
 

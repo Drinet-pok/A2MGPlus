@@ -58,20 +58,17 @@
                 <path d="M13 17V5" />
                 <path d="M8 17v-3" />
             </svg>
-            Variables operativas
+            Trazabilidad
         </span>
     </button>
 
     @if (toggleVariablesOperativasActive()) {
     <div class="sub-menu">
-        <a routerLink="/variables-operativas/nivel-freatico" routerLinkActive="activo" class="item-sub-menu">
-            <span>Nivel freático</span>
+        <a routerLink="/trazabilidad/variables-operativas" routerLinkActive="activo" class="item-sub-menu">
+            <span>Variables operativas</span>
         </a>
-        <a routerLink="/variables-operativas/humedad" routerLinkActive="activo"
-            class="item-sub-menu"><span>Humedad</span></a>
-        <a routerLink="/variables-operativas/ultima-depositacion" routerLinkActive="activo" class="item-sub-menu">
-            <span>Última depositación</span>
-        </a>
+        <a routerLink="/trazabilidad/composicion" routerLinkActive="activo"
+            class="item-sub-menu"><span>Composicoón mesas</span></a>
     </div>
     }
 
@@ -157,18 +154,7 @@
         </span>
     </button>
 
-    @if (toggleVariablesOperativasActive()) {
-    <div class="sub-menu">
-        <a routerLink="/variables-operativas/nivel-freatico" routerLinkActive="activo" class="item-sub-menu">
-            <span>Nivel freático</span>
-        </a>
-        <a routerLink="/variables-operativas/humedad" routerLinkActive="activo"
-            class="item-sub-menu"><span>Humedad</span></a>
-        <a routerLink="/variables-operativas/ultima-depositacion" routerLinkActive="activo" class="item-sub-menu">
-            <span>Última depositación</span>
-        </a>
-    </div>
-    }
+   
 
     <button class="boton-menu" (click)="toggleHerramientas()"><span>
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"

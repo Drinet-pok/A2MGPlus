@@ -1,8 +1,10 @@
 import { AfterViewInit, Component, inject, OnDestroy } from '@angular/core';
 import * as L from 'leaflet';
 import 'leaflet-rotate';
-import { PosicionEsparcidor } from '../../../features/variables-operativas/ultima-depositacion/models/posicion-esparcidor.model';
-import { UltimaDepositacionService } from '../../../features/variables-operativas/ultima-depositacion/services/ultima-depositacion';
+import { UltimaPosicionEsparcidorService } from '../../../core/services/ultima-posicion-esparcidor';
+import { FeaturePosicionEsparcidor } from '../../../features/variables-operativas/ultima-depositacion/models/ultima-posicion-esparcidor.model';
+import { PosicionMesasService } from '../../../core/services/posicion-mesas';
+import { FeaturePosicionMesas } from '../../../features/variables-operativas/ultima-depositacion/models/posicion-mesas.model';
 
 @Component({
   selector: 'app-georreferencia',
@@ -18,8 +20,11 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
   private resizeObserver?: ResizeObserver;
   private rafId = 0;
   private poligonosVisibles = true;
+  private vistaLista = false; // true cuando ya se ajustó la vista al menos una vez
+  private rendererMesas = L.canvas({ padding: 0.5 });
 
-  private service = inject(UltimaDepositacionService);
+  private serviceEsparcidor = inject(UltimaPosicionEsparcidorService);
+  private servicePosicionMesas = inject(PosicionMesasService);
 
   /**
    * true  → mapa libre (drag y zoom fino) + panel de debug.
@@ -30,55 +35,46 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
   /** Rotación del mapa (grados) */
   private readonly BEARING = 43;
 
-  /** Separación (metros) entre los polígonos inicial/final y el borde del contenedor */
-  private readonly MARGEN_M = 20;
+  /** Separación (metros) antes de la mesa inicial y después de la final */
+  private readonly MARGEN_M = 10;
 
-  private readonly TOTAL_FRANJAS = 330;
-  private readonly FRANJAS_POR_SECCION = 10;
+  /** Códigos preferidos para la mesa inicial y final del shifting actual */
+  private readonly CODIGO_INICIAL = '1';
+  private readonly CODIGO_FINAL = '330';
 
-  // Grosor del divisor como fracción del largo de la franja
+  /** Grosor del divisor como fracción del largo de la franja */
   private readonly GROSOR_DIVISOR = 0.05;
 
-  // Franja inicial en formato GeoJSON [lng, lat]
-  private readonly poligonoInicial: [number, number][] = [
-    [-69.876895, -22.5769123],
-    [-69.8755236, -22.5782799],
-    [-69.8754702, -22.5782337],
-    [-69.8768416, -22.5768662],
-    [-69.876895, -22.5769123],
-  ];
+  private readonly CENTRO_DEFECTO: L.LatLngTuple = [-22.56989970847931, -69.86796584702523];
 
-  // Franja final en formato GeoJSON [lng, lat]
-  private readonly poligonoFinal: [number, number][] = [
-    [-69.8593301, -22.5617239],
-    [-69.8579586, -22.5630913],
-    [-69.8579052, -22.5630451],
-    [-69.8592767, -22.5616777],
-    [-69.8593301, -22.5617239],
-  ];
+  private readonly MODO_VISTA: 'ancho' | 'contain' = 'ancho';
 
-  private readonly colores = ['#FBE3D6', '#FBE3D6'];
+  /** Vértices [lng, lat] de la mesa inicial y final (se llenan al cargar la API) */
+  private poligonoInicial: [number, number][] = [];
+  private poligonoFinal: [number, number][] = [];
 
-  /** Vértices (lat, lng) de los polígonos inicial y final, sin el punto de cierre repetido */
+  /** Mesas del shifting actual */
+  private mesasActuales: FeaturePosicionMesas[] = [];
+
+  /** Vértices (lat, lng) de los polígonos inicial y final */
   private get puntosAjuste(): L.LatLng[] {
-    return [...this.poligonoInicial.slice(0, 4), ...this.poligonoFinal.slice(0, 4)].map(
-      ([lng, lat]) => L.latLng(lat, lng)
+    return [...this.poligonoInicial, ...this.poligonoFinal].map(([lng, lat]) =>
+      L.latLng(lat, lng)
     );
   }
 
   ngAfterViewInit() {
     const libre = this.MODO_AJUSTE;
-    const centroInicial = L.latLngBounds(this.puntosAjuste).getCenter();
 
     this.map = L.map('map', {
       rotate: true,
       bearing: this.BEARING,
-      center: centroInicial,
+      center: this.CENTRO_DEFECTO,
       zoom: 16,
       zoomSnap: 0,
       zoomDelta: 0.1,
-      minZoom: libre ? 14 : 0,
-      maxZoom: libre ? 22 : 25,
+      minZoom: 0,
+      maxZoom: 25,
       dragging: libre,
       scrollWheelZoom: false, // en modo ajuste se usa el handler propio
       doubleClickZoom: false,
@@ -98,34 +94,41 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
 
     L.tileLayer('http://10.10.10.238:9955/consultas/raster/tiles/{z}/{x}/{y}.png', {
       minZoom: 14,
-      maxNativeZoom: 19, // las teselas existen de 14 a 19; por encima se escalan
+      maxNativeZoom: 19,
       maxZoom: 25,
-      bounds: bounds,
+      bounds,
     }).addTo(this.map);
 
-    this.agregarSecciones();
-    this.agregarDivisor();
     this.agregarBotonPoligonos();
-
-    this.service.obtenerPosiciones().subscribe(lista => {
-      const ultima = lista.reduce((a, b) =>
-        new Date(b.fecha).getTime() > new Date(a.fecha).getTime() ? b : a
-      );
-      this.agregarMarcadorEsparcidor(ultima);
-    });
 
     if (this.MODO_AJUSTE) {
       this.agregarPanelDebug();
       this.activarZoomFino();
     }
 
+    // Marcador del esparcidor
+    this.serviceEsparcidor.obtenerUltimaPosicion().subscribe(pos => {
+      if (!pos) return;
+      this.agregarMarcadorEsparcidor(pos);
+    });
+
+    // Mesas: todo lo que depende de ellas va aquí dentro, cuando los datos ya llegaron
+    this.servicePosicionMesas.obtenerFeaturesMesas().subscribe(mesas => {
+      if (!mesas?.length) return;
+      if (!this.obtenerLimitesMesas(mesas)) return;
+
+      this.dibujarMesas();
+      this.agregarDivisor();
+      this.ajustarAPoligonos();
+    });
+
     const el = this.map.getContainer();
     this.resizeObserver = new ResizeObserver(() => {
       cancelAnimationFrame(this.rafId);
       this.rafId = requestAnimationFrame(() => {
-        if (this.MODO_AJUSTE) {
-          this.map.invalidateSize({ animate: false }); // actualiza el panel
-        } else {
+        this.map.invalidateSize({ animate: false });
+        // En modo bloqueado siempre se reajusta; en modo libre solo si aún no se ajustó
+        if (!this.MODO_AJUSTE || !this.vistaLista) {
           this.ajustarAPoligonos();
         }
       });
@@ -133,27 +136,120 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
     this.resizeObserver.observe(el);
     if (el.parentElement) this.resizeObserver.observe(el.parentElement);
 
-    this.ajustarAPoligonos();
-
     (window as any).map = this.map;
   }
 
   /**
-   * Ajusta centro y zoom para que los polígonos inicial y final (más MARGEN_M metros
-   * por cada lado) entren exactos en el contenedor, respetando la rotación.
-   * En modo bloqueado además fija el zoom.
+   * Filtra las mesas por el shifting más alto y obtiene la mesa inicial y la final.
+   * Usa los códigos '1' y '330'; si no existen, usa el código numérico menor y mayor.
+   */
+  private obtenerLimitesMesas(mesas: FeaturePosicionMesas[]): boolean {
+    const shiftingActual = mesas.reduce(
+      (max, m) => Math.max(max, m.properties.shifting),
+      -Infinity
+    );
+
+    const delShifting = mesas.filter(m => m.properties.shifting === shiftingActual);
+    if (!delShifting.length) return false;
+
+    const codigo = (m: FeaturePosicionMesas) => String(m.properties.codigo).trim();
+    const numero = (m: FeaturePosicionMesas) => Number(codigo(m));
+
+    const ordenadas = [...delShifting].sort((a, b) => numero(a) - numero(b));
+
+    const mesaInicial =
+      delShifting.find(m => codigo(m) === this.CODIGO_INICIAL) ?? ordenadas[0];
+    const mesaFinal =
+      delShifting.find(m => codigo(m) === this.CODIGO_FINAL) ?? ordenadas[ordenadas.length - 1];
+
+    if (codigo(mesaInicial) !== this.CODIGO_INICIAL || codigo(mesaFinal) !== this.CODIGO_FINAL) {
+      console.warn(
+        `No están las mesas ${this.CODIGO_INICIAL} y ${this.CODIGO_FINAL} en el shifting ${shiftingActual}. ` +
+          `Se usan ${codigo(mesaInicial)} y ${codigo(mesaFinal)}.`
+      );
+    }
+
+    // Anillo exterior sin el punto de cierre repetido: 4 vértices [lng, lat]
+    const vertices = (f: FeaturePosicionMesas) => f.geometry.coordinates[0].slice(0, 4);
+
+    this.poligonoInicial = vertices(mesaInicial);
+    this.poligonoFinal = vertices(mesaFinal);
+    this.mesasActuales = delShifting;
+    return true;
+  }
+
+  /** Dibuja las mesas reales del shifting actual */
+  private dibujarMesas(): void {
+    this.capaSecciones.clearLayers();
+
+    const opciones = {
+      renderer: this.rendererMesas,
+      style: { color: '#FBE3D6', weight: 1.5, fillColor: '#FBE3D6', fillOpacity: 0.3 },
+      onEachFeature: (f: any, layer: L.Layer) =>
+        layer.bindPopup(
+          `<strong>Mesa ${f.properties.codigo}</strong><br>Shifting: ${f.properties.shifting}`
+        ),
+    } as L.GeoJSONOptions;
+
+    L.geoJSON({ type: 'FeatureCollection', features: this.mesasActuales } as any, opciones).addTo(
+      this.capaSecciones
+    );
+
+    if (this.poligonosVisibles) this.capaSecciones.addTo(this.map);
+  }
+
+  /** Rectángulo delgado que recorre el centro del lado largo, de la mesa inicial a la final */
+  private agregarDivisor(): void {
+    if (this.divisor) this.map.removeLayer(this.divisor);
+    if (this.poligonoInicial.length < 4 || this.poligonoFinal.length < 4) return;
+
+    const [i0, i1] = this.poligonoInicial;
+    const [, , f2, f3] = this.poligonoFinal;
+
+    const inicioLng = (i0[0] + i1[0]) / 2;
+    const inicioLat = (i0[1] + i1[1]) / 2;
+    const finLng = (f3[0] + f2[0]) / 2;
+    const finLat = (f3[1] + f2[1]) / 2;
+
+    const offLng = ((i1[0] - i0[0]) * this.GROSOR_DIVISOR) / 2;
+    const offLat = ((i1[1] - i0[1]) * this.GROSOR_DIVISOR) / 2;
+
+    const esquinas: L.LatLngTuple[] = [
+      [inicioLat - offLat, inicioLng - offLng],
+      [inicioLat + offLat, inicioLng + offLng],
+      [finLat + offLat, finLng + offLng],
+      [finLat - offLat, finLng - offLng],
+    ];
+
+    this.divisor = L.polygon(esquinas, {
+      renderer: this.rendererMesas,
+      color: '#111111',
+      weight: 1,
+      fillColor: '#B7B7B7',
+      fillOpacity: 1,
+      interactive: false,
+    });
+
+    if (this.poligonosVisibles) this.divisor.addTo(this.map).bringToFront();
+  }
+
+  /**
+   * Ajusta centro y zoom para que las mesas inicial y final (más MARGEN_M metros
+   * por cada extremo) entren en el contenedor, respetando la rotación.
    */
   private ajustarAPoligonos(): void {
+    if (!this.poligonoInicial.length || !this.poligonoFinal.length) return; // aún no hay datos
+
     const el = this.map.getContainer();
     const w = el.clientWidth;
     const h = el.clientHeight;
-    if (!w || !h) return;
+    if (!w || !h) return; // el contenedor aún no tiene tamaño: el ResizeObserver reintenta
 
     this.map.invalidateSize({ animate: false });
     this.map.setMinZoom(0);
     this.map.setMaxZoom(25);
 
-    // 1) Zoom de referencia para medir en píxeles de pantalla (ya rotados)
+    // 1) Medir los polígonos en píxeles de pantalla (rotación incluida) a un zoom de referencia
     const Z_REF = 16;
     const puntos = this.puntosAjuste;
     const centro0 = L.latLngBounds(puntos).getCenter();
@@ -167,35 +263,40 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
     const minY = Math.min(...ys);
     const maxY = Math.max(...ys);
 
-    // 2) Margen de metros → píxeles al zoom de referencia
+    // 2) Margen en metros → píxeles al zoom de referencia
     const metrosPorPx =
       (156543.03392 * Math.cos((centro0.lat * Math.PI) / 180)) / Math.pow(2, Z_REF);
     const margenPx = this.MARGEN_M / metrosPorPx;
 
+    // 3) Zoom según el modo
     const anchoNecesario = maxX - minX + 2 * margenPx;
-    const altoNecesario = maxY - minY + 2 * margenPx;
+    let escala = w / anchoNecesario;
 
-    // 3) Escala para que todo entre en el contenedor, y zoom resultante
-    const escala = Math.min(w / anchoNecesario, h / altoNecesario);
+    if (this.MODO_VISTA === 'contain') {
+      const altoNecesario = maxY - minY + 2 * margenPx;
+      escala = Math.min(escala, h / altoNecesario);
+    }
+
     const zoom = Z_REF + Math.log2(escala);
 
-    // 4) Centro de la caja (en pantalla) convertido a coordenadas
+    // 4) Centrar en la caja de los polígonos
     const centro = this.map.containerPointToLatLng(
       L.point((minX + maxX) / 2, (minY + maxY) / 2)
     );
-
     this.map.setView(centro, zoom, { animate: false });
+    this.vistaLista = true;
 
     if (!this.MODO_AJUSTE) {
       this.map.setMinZoom(zoom);
       this.map.setMaxZoom(zoom);
     } else {
-      this.map.setMinZoom(14);
+      // Sin forzar el zoom hacia arriba si el ajustado es menor que 14
+      this.map.setMinZoom(Math.min(14, zoom));
       this.map.setMaxZoom(22);
     }
   }
 
-  /** Botón para mostrar/ocultar los polígonos (secciones y divisor) */
+  /** Botón para mostrar/ocultar los polígonos (mesas y divisor) */
   private agregarBotonPoligonos(): void {
     const Boton = L.Control.extend({
       onAdd: () => {
@@ -271,98 +372,10 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
     new Debug({ position: 'topright' }).addTo(this.map);
   }
 
-  /** Paso de desplazamiento entre una franja y la siguiente */
-  private get paso(): { lng: number; lat: number } {
-    const n = this.TOTAL_FRANJAS;
-    return {
-      lng: (this.poligonoFinal[0][0] - this.poligonoInicial[0][0]) / (n - 1),
-      lat: (this.poligonoFinal[0][1] - this.poligonoInicial[0][1]) / (n - 1),
-    };
-  }
+  private agregarMarcadorEsparcidor(feature: FeaturePosicionEsparcidor): void {
+    const [longitud, latitud, cota] = feature.geometry.coordinates;
+    const { mesa_codigo, fecha, shifting } = feature.properties;
 
-  /** Genera 33 secciones de 10 franjas cada una. */
-  private agregarSecciones(): void {
-    const n = this.TOTAL_FRANJAS;
-    const k = this.FRANJAS_POR_SECCION;
-    const totalSecciones = n / k; // 33
-
-    const { lng: pasoLng, lat: pasoLat } = this.paso;
-    const [p0, p1, p2, p3] = this.poligonoInicial;
-
-    const renderer = L.canvas({ padding: 0.5 });
-
-    const desplazar = ([lng, lat]: [number, number], franja: number): L.LatLngTuple => [
-      lat + pasoLat * franja,
-      lng + pasoLng * franja,
-    ];
-
-    for (let s = 0; s < totalSecciones; s++) {
-      const primera = s * k;
-      const ultima = primera + k - 1;
-
-      const latLngs: L.LatLngTuple[] = [
-        desplazar(p0, primera),
-        desplazar(p1, primera),
-        desplazar(p2, ultima),
-        desplazar(p3, ultima),
-      ];
-
-      const color = this.colores[s % this.colores.length];
-
-      L.polygon(latLngs, {
-        renderer,
-        color,
-        weight: 1.5,
-        fillColor: color,
-        fillOpacity: 0.3,
-      })
-        .bindPopup(
-          `<strong>Sección ${s + 1}</strong><br>Franjas ${primera + 1} a ${ultima + 1}`
-        )
-        .addTo(this.capaSecciones);
-    }
-
-    this.capaSecciones.addTo(this.map);
-  }
-
-  /**
-   * Rectángulo delgado que recorre el centro del lado largo de las franjas,
-   * desde la franja 1 hasta la 330, separando cada sección en parte superior e inferior.
-   */
-  private agregarDivisor(): void {
-    const { lng: pasoLng, lat: pasoLat } = this.paso;
-    const [p0, p1, p2, p3] = this.poligonoInicial;
-    const ultimaFranja = this.TOTAL_FRANJAS - 1;
-
-    const inicioLng = (p0[0] + p1[0]) / 2;
-    const inicioLat = (p0[1] + p1[1]) / 2;
-
-    const finLng = (p3[0] + p2[0]) / 2 + pasoLng * ultimaFranja;
-    const finLat = (p3[1] + p2[1]) / 2 + pasoLat * ultimaFranja;
-
-    const offLng = ((p1[0] - p0[0]) * this.GROSOR_DIVISOR) / 2;
-    const offLat = ((p1[1] - p0[1]) * this.GROSOR_DIVISOR) / 2;
-
-    const esquinas: L.LatLngTuple[] = [
-      [inicioLat - offLat, inicioLng - offLng],
-      [inicioLat + offLat, inicioLng + offLng],
-      [finLat + offLat, finLng + offLng],
-      [finLat - offLat, finLng - offLng],
-    ];
-
-    this.divisor = L.polygon(esquinas, {
-      renderer: L.canvas({ padding: 0.5 }),
-      color: '#111111',
-      weight: 1,
-      fillColor: '#B7B7B7',
-      fillOpacity: 1,
-      interactive: false,
-    }).addTo(this.map);
-
-    this.divisor.bringToFront();
-  }
-
-  private agregarMarcadorEsparcidor(pos: PosicionEsparcidor): void {
     const icono = L.icon({
       iconUrl: 'esparcidor.svg',
       iconSize: [60, 60],
@@ -370,13 +383,16 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
       popupAnchor: [0, -20],
     });
 
-    this.marcadorEsparcidor = L.marker([pos.latitud, pos.longitud], { icon: icono })
+    // Si ya existe, lo quitamos para no duplicar marcadores
+    this.marcadorEsparcidor?.remove();
+
+    this.marcadorEsparcidor = L.marker([latitud, longitud], { icon: icono })
       .addTo(this.map)
       .bindPopup(`
-        <strong>Mesa ${pos.mesa}</strong><br>
-        Lugar: ${pos.lugar}<br>
-        Cota: ${pos.cota} m<br>
-        Fecha: ${new Date(pos.fecha).toLocaleString('es-CL')}
+        <strong>Mesa ${mesa_codigo}</strong><br>
+        Cota: ${cota} m<br>
+        Shifting: ${shifting}<br>
+        Fecha: ${new Date(fecha).toLocaleString('es-CL')}
       `);
   }
 

@@ -28,18 +28,18 @@ export const routes: Routes = [
           import('./features/vista-aerea/vista-aerea').then(m => m.VistaAerea)
       },
       {
-        path: 'variables-operativas',
+        path: 'trazabilidad',
         children: [
-          { path: '', redirectTo: 'variable-operativa', pathMatch: 'full' },
+          { path: '', redirectTo: 'variables-operativas', pathMatch: 'full' },
           {
-            path: 'variable-operativa',
+            path: 'variables-operativas',
             loadComponent: () =>
               import('./features/variables-operativas/variables-operativas').then(m => m.VariablesOperativas)
           },
           {
-            path: 'humedad',
+            path: 'composicion',
             loadComponent: () =>
-              import('./features/variables-operativas/humedad/humedad').then(m => m.Humedad)
+              import('./features/variables-operativas/composicion-mesas/composicion-mesas').then(m => m.ComposicionMesas)
           },
           {
             path: 'ultima-depositacion',

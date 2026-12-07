@@ -1,3 +1,21 @@
 <div class="mapa-contenedor">
-  <div id="map"></div>
+  <div class="selector">
+    <label for="ortofoto">Ortofoto</label>
+    <select id="ortofoto" [value]="ortofotoSeleccionada" (change)="cambiarOrtofoto($event)">
+      @for (o of ortofotos; track o.id) {
+        <option [value]="o.id">{{ o.nombre }}</option>
+      }
+    </select>
+  </div>
+
+  <div class="info-url">
+    <div><strong>Plantilla:</strong> {{ urlPlantilla() }}</div>
+    <div><strong>Última tesela:</strong> {{ ultimaTesela() }}</div>
+    <div>
+      <strong>Cargadas:</strong> {{ teselasOk() }} |
+      <strong>Con error:</strong> {{ teselasError() }}
+    </div>
+  </div>
+
+  <div #mapa class="mapa"></div>
 </div>

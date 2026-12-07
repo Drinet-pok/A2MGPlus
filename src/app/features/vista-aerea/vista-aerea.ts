@@ -1,5 +1,7 @@
-import { AfterViewInit, Component, OnDestroy } from '@angular/core';
+import {AfterViewInit,Component,ElementRef,OnDestroy,ViewChild,signal,} from '@angular/core';
 import * as L from 'leaflet';
+
+interface Ortofoto {id: number;nombre: string;}
 
 @Component({
   selector: 'app-vista-aerea',
@@ -8,91 +10,92 @@ import * as L from 'leaflet';
   styleUrl: './vista-aerea.scss',
 })
 export class VistaAerea implements AfterViewInit, OnDestroy {
+  @ViewChild('mapa', { static: true }) private mapaEl!: ElementRef<HTMLDivElement>;
+
   private map!: L.Map;
+  private capaOrtofoto?: L.TileLayer;
+  private resizeObserver?: ResizeObserver;
+
+  /** La URL final es {base}/{id}/tiles/{z}/{x}/{y}.png */
+  private readonly URL_ORTOFOTOS = 'http://10.10.10.238:9955/consultas/rasters';
+
+  private readonly BOUNDS = L.latLngBounds([-22.594, -69.886], [-22.549, -69.838]);
+
+  readonly ortofotos: Ortofoto[] = Array.from({ length: 30 }, (_, i) => ({
+    id: i + 1,
+    nombre: `Ortofoto ${i + 1}`,
+  }));
+
+  ortofotoSeleccionada = 2;
+
+  // Datos para mostrar en pantalla
+  readonly urlPlantilla = signal('');
+  readonly ultimaTesela = signal('(aún no se pide ninguna)');
+  readonly teselasOk = signal(0);
+  readonly teselasError = signal(0);
+
+  private urlOrtofoto(id: number): string {
+    return `${this.URL_ORTOFOTOS}/${id}/tiles/{z}/{x}/{y}.png`;
+  }
 
   ngAfterViewInit() {
-    this.map = L.map('map').setView([-22.56224674938022, -69.85837921500206], 19);
+    this.map = L.map(this.mapaEl.nativeElement).setView(
+      [-22.56224674938022, -69.85837921500206],
+      19
+    );
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '© OpenStreetMap',
+      maxNativeZoom: 19,
+      maxZoom: 22,
     }).addTo(this.map);
 
-    const bounds = L.latLngBounds([-22.594, -69.886], [-22.549, -69.838]);
+    this.cargarOrtofoto(this.ortofotoSeleccionada);
 
-    L.tileLayer('tiles3/{z}/{x}/{y}.png', {
-      minZoom: 14,
-      maxZoom: 20,
-      bounds: bounds,
-    }).addTo(this.map);
+    this.resizeObserver = new ResizeObserver(() => this.map.invalidateSize({ animate: false }));
+    this.resizeObserver.observe(this.mapaEl.nativeElement);
+    setTimeout(() => this.map.invalidateSize({ animate: false }), 0);
 
-    /*this.cargarRastro();*/
+    (window as any).map = this.map;
   }
-/*
-private cargarRastro() {
-  fetch('https://apps.emt.cl/api/posicion2/registros')
-    .then((res) => res.json())
-    .then((geojson) => {
-      let features = [...geojson.features].sort(
-        (a: any, b: any) =>
-          new Date(a.properties.fecha).getTime() - new Date(b.properties.fecha).getTime()
-      );
 
-      features = features.filter((_, index) => index % 50 === 0);
+  private cargarOrtofoto(id: number): void {
+    if (this.capaOrtofoto) {
+      this.map.removeLayer(this.capaOrtofoto);
+    }
 
-      console.log('Puntos después de reducir:', features.length);
+    const url = this.urlOrtofoto(id);
+    this.urlPlantilla.set(url);
+    this.ultimaTesela.set('(esperando teselas...)');
+    this.teselasOk.set(0);
+    this.teselasError.set(0);
 
-      if (features.length < 2) return;
+    this.capaOrtofoto = L.tileLayer(url, {
+      minZoom: 14,
+      maxZoom: 22,
+      maxNativeZoom: 20,
+      bounds: this.BOUNDS,
+    });
 
-      const fechaMin = new Date(features[0].properties.fecha).getTime();
-      const fechaMax = new Date(features[features.length - 1].properties.fecha).getTime();
-      const rangoFechas = fechaMax - fechaMin || 1;
+    // URL real de cada tesela que se pide
+    this.capaOrtofoto.on('tileloadstart', (e: any) => this.ultimaTesela.set(e.tile?.src ?? ''));
+    this.capaOrtofoto.on('tileload', () => this.teselasOk.update(n => n + 1));
+    this.capaOrtofoto.on('tileerror', (e: any) => {
+      this.teselasError.update(n => n + 1);
+      this.ultimaTesela.set(`ERROR: ${e.tile?.src ?? ''}`);
+    });
 
-      for (let i = 0; i < features.length - 1; i++) {
-        const puntoA = features[i].geometry.coordinates;
-        const puntoB = features[i + 1].geometry.coordinates;
-        const fechaPunto = new Date(features[i].properties.fecha).getTime();
-        const antiguedad = (fechaPunto - fechaMin) / rangoFechas;
+    this.capaOrtofoto.addTo(this.map);
+  }
 
-        L.polyline(
-          [
-            [puntoA[1], puntoA[0]],
-            [puntoB[1], puntoB[0]],
-          ],
-          {
-            color: this.colorPorAntiguedad(antiguedad),
-            weight: 8,
-            opacity: 0.9,
-          }
-        ).addTo(this.map);
-      }
+  cambiarOrtofoto(event: Event): void {
+    const id = Number((event.target as HTMLSelectElement).value);
+    this.ortofotoSeleccionada = id;
+    this.cargarOrtofoto(id);
+  }
 
-      const ultimoPunto = features[features.length - 1].geometry.coordinates;
-      L.circleMarker([ultimoPunto[1], ultimoPunto[0]], {
-        radius: 9,
-        fillColor: '#ff0000',
-        color: '#fff',
-        weight: 2,
-        fillOpacity: 1,
-      })
-        .addTo(this.map)
-        .bindPopup('Posición actual');
-    })
-    .catch((err) => console.error('Error cargando rastro:', err));
-}
-
-private colorPorAntiguedad(antiguedad: number): string {
-  // Celeste tenue (viejo) -> Celeste intenso/saturado (reciente)
-  const colorViejo = { r: 200, g: 230, b: 255 };  // celeste muy pálido
-  const colorReciente = { r: 0, g: 140, b: 255 }; // celeste fuerte/saturado
-
-  const r = Math.round(colorViejo.r + (colorReciente.r - colorViejo.r) * antiguedad);
-  const g = Math.round(colorViejo.g + (colorReciente.g - colorViejo.g) * antiguedad);
-  const b = Math.round(colorViejo.b + (colorReciente.b - colorViejo.b) * antiguedad);
-
-  return `rgb(${r},${g},${b})`;
-}
-*/
   ngOnDestroy() {
+    this.resizeObserver?.disconnect();
     this.map?.remove();
   }
 }

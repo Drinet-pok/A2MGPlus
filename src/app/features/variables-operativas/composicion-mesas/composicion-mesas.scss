@@ -1,0 +1,362 @@
+:host {
+    display: block;
+    height: 100%;
+}
+
+.page-container {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: 100%;
+}
+
+
+// ==========================================
+// LEYENDA
+// ==========================================
+
+.leyenda {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 0 8px;
+    min-height: 40px;
+    font-size: 13px;
+}
+
+.leyenda-UGM,
+.leyenda-area {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    white-space: nowrap;
+}
+
+.par {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.color-ugm {
+    display: inline-block;
+    width: 24px;
+    height: 24px;
+}
+
+.ugm-10 {
+    background-color: #e77d78;
+}
+
+.ugm-20 {
+    background-color: #f1d05d;
+}
+
+.ugm-21 {
+    background-color: #d1d1d1;
+}
+
+.ugm-24 {
+    background-color: #d66c9d;
+}
+
+.ugm-30 {
+    background-color: #6592c0;
+}
+
+.ugm-40 {
+    background-color: #77b58a;
+}
+
+
+// ==========================================
+// BOTÓN HERRAMIENTAS
+// ==========================================
+
+.btn-herramientas {
+    width: 240px;
+    min-width: 240px;
+    height: 30px;
+
+    background-color: white;
+    border: 1px solid #ccc;
+
+    font-size: 13px;
+    cursor: pointer;
+
+    &:hover {
+        background-color: #f5f5f5;
+    }
+}
+
+
+// ==========================================
+// CONTENEDOR MAPA
+// ==========================================
+
+.contenedor-mapa {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+
+    gap: 12px;
+
+    width: 100%;
+    flex: 1;
+    min-height: 590px;
+}
+
+
+// ==========================================
+// MAPA LEAFLET
+// ==========================================
+
+.mapa {
+    flex: 1;
+    min-width: 0;
+
+    height: 100%;
+    min-height: 590px;
+
+    border-radius: 20px;
+    border: 1px solid #659a96;
+
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+}
+
+
+// ==========================================
+// PANEL HERRAMIENTAS
+// ==========================================
+
+.contenedor-herramientas {
+    box-sizing: border-box;
+
+    width: 240px;
+    min-width: 240px;
+    height: 100%;
+
+    padding: 15px 12px;
+
+    background-color: white;
+
+    border: 1px solid #a5c0be;
+    border-radius: 24px;
+
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+
+    overflow-y: auto;
+}
+
+
+// ==========================================
+// GRUPOS DE HERRAMIENTAS
+// ==========================================
+
+.grupo-herramientas {
+
+    h4 {
+        margin: 0;
+
+        color: #438985;
+        font-size: 14px;
+        font-weight: 600;
+
+        cursor: pointer;
+    }
+}
+
+
+// ==========================================
+// CONTENIDO FILTROS
+// ==========================================
+
+.herramientas-contenido {
+    display: flex;
+    flex-direction: column;
+
+    padding: 8px 20px;
+    gap: 8px;
+
+    label {
+        color: #438985;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    input[type="text"],
+    select {
+        width: 100%;
+        height: 27px;
+
+        box-sizing: border-box;
+
+        padding: 3px 8px;
+
+        border: 1px solid #ddd;
+        background-color: white;
+
+        font-size: 12px;
+    }
+
+    input:disabled {
+        background-color: #f5f5f5;
+        color: #999;
+    }
+
+    input[type="range"] {
+        width: 100%;
+        accent-color: #438985;
+        cursor: pointer;
+    }
+}
+
+
+// ==========================================
+// PERIODO
+// ==========================================
+
+.periodo {
+    display: flex;
+    gap: 5px;
+
+    input {
+        width: 50%;
+        min-width: 0;
+
+        height: 25px;
+        font-size: 10px;
+    }
+}
+
+
+// ==========================================
+// RIESGOS
+// ==========================================
+
+.opciones {
+    gap: 4px;
+
+    label {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+
+        color: #333;
+        font-size: 13px;
+        font-weight: 400;
+
+        cursor: pointer;
+    }
+
+    input[type="checkbox"] {
+        margin: 0;
+        accent-color: #438985;
+    }
+}
+
+
+// ==========================================
+// BOTONES INFERIORES
+// ==========================================
+
+.acciones-herramientas {
+    display: flex;
+    gap: 5px;
+
+    margin-top: auto;
+    padding-top: 10px;
+
+    button {
+        flex: 1;
+        height: 29px;
+
+        border: none;
+        border-radius: 6px;
+
+        font-size: 12px;
+        cursor: pointer;
+    }
+}
+
+.btn-cancelar {
+    background-color: #bdbdbd;
+    color: white;
+
+    &:hover {
+        background-color: #aaa;
+    }
+}
+
+.btn-filtrar {
+    background-color: #398986;
+    color: white;
+
+    &:hover {
+        background-color: #307572;
+    }
+}
+
+
+// ==========================================
+// PLANEACIÓN SHIFTING
+// ==========================================
+
+.btn-planeacion {
+    width: 240px;
+    min-width: 240px;
+    height: 30px;
+
+    flex-shrink: 0;
+
+    background-color: #398986;
+    color: white;
+
+    border: none;
+    border-radius: 6px;
+
+    font-size: 12px;
+    cursor: pointer;
+
+    &:hover {
+        background-color: #307572;
+    }
+}
+
+
+// ==========================================
+// RESPONSIVE
+// ==========================================
+
+@media (max-width: 1100px) {
+
+    .leyenda {
+        flex-wrap: wrap;
+    }
+
+    .leyenda-area {
+        flex-wrap: wrap;
+    }
+
+    .leyenda-UGM,
+    .leyenda-area {
+        gap: 8px;
+    }
+
+    .btn-herramientas {
+        width: 200px;
+        min-width: 200px;
+    }
+
+    .contenedor-herramientas,
+    .btn-planeacion {
+        width: 200px;
+        min-width: 200px;
+    }
+
+}
