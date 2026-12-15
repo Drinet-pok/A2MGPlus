@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
-import { FeaturePosicionMesas,PosicionMesas } from '../../features/variables-operativas/ultima-depositacion/models/posicion-mesas.model';
+import { FeaturePosicionMesas,PosicionMesas } from '../../shared/components/models/posicion-mesas.model';
 
 @Injectable({
   providedIn: 'root',

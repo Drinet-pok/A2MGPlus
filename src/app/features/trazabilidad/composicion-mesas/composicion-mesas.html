@@ -1,0 +1,196 @@
+<div class="page-container">
+
+    <app-info-diaria></app-info-diaria>
+
+    <div class="leyenda">
+
+        <div class="leyenda-UGM">
+            UGM(%):
+
+            <span class="par">
+                <span class="color-ugm ugm-10"></span> 10
+            </span>
+            <span class="par">
+                <span class="color-ugm ugm-20"></span> 20
+            </span>
+            <span class="par">
+                <span class="color-ugm ugm-21"></span> 21
+            </span>
+            <span class="par">
+                <span class="color-ugm ugm-24"></span> 24
+            </span>
+            <span class="par">
+                <span class="color-ugm ugm-30"></span> 30
+            </span>
+            <span class="par">
+                <span class="color-ugm ugm-40"></span> 40
+            </span>
+        </div>
+
+
+
+        <button class="btn-herramientas" (click)="expandirHerramientas()">
+            Herramientas
+        </button>
+
+    </div>
+
+
+    <div class="contenedor-mapa">
+
+        <!-- MAPA LEAFLET -->
+        <div #mapa class="mapa"></div>
+
+
+        <!-- HERRAMIENTAS -->
+        @if (expandido()) {
+
+        <div class="contenedor-planeacion-herramientas">
+            <div class="contenedor-herramientas">
+                <!-- FILTROS -->
+                <section class="grupo-herramientas">
+
+                    <h4>▼ Filtros</h4>
+
+                    <div class="herramientas-contenido">
+
+                        <label>Muestreo</label>
+
+                        <input type="text" value="Shifting actual" disabled>
+
+                        <label>Periodo</label>
+
+                        <div class="periodo">
+                            <input type="date" [value]="fechaDesde()" [max]="fechaHasta()"
+                                (change)="cambiarFecha('desde', $event)">
+                            <input type="date" [value]="fechaHasta()" [min]="fechaDesde()"
+                                (change)="cambiarFecha('hasta', $event)">
+                        </div>
+
+
+
+                        <input type="range" min="0" step="1" [max]="fechasDisponibles().length - 1"
+                            [value]="posicionSlider()" (input)="cambiarSlider($event)">
+
+
+
+                        <label>Tipo</label>
+
+                        <select>
+                            <option>UGM</option>
+                            <option>Humedad</option>
+                            <option>Granulometría</option>
+                        </select>
+
+                    </div>
+
+                </section>
+
+
+                <!-- RIESGOS -->
+                <section class="grupo-herramientas">
+
+                    <h4>▼ Riesgos</h4>
+
+                    <div class="herramientas-contenido opciones">
+
+                        <label>
+                            <input type="checkbox">
+                            Áreas críticas
+                        </label>
+
+                        <label>
+                            <input type="checkbox">
+                            Grietas
+                        </label>
+
+                        <label>
+                            <input type="checkbox">
+                            Eventos
+                        </label>
+
+                    </div>
+
+                </section>
+
+
+                <!-- ORTOFOTOS -->
+                <section class="grupo-herramientas">
+
+                    <h4>▼ Ortofotos</h4>
+
+                    <div class="herramientas-contenido">
+
+                        <label for="selectOrtofoto">Ortofoto</label>
+
+                        <select id="selectOrtofoto" [disabled]="!ortofotoVisible()" (change)="cambiarOrtofoto($event)">
+                            @for (o of ortofotos; track o.id) {
+                            <option [value]="o.id" [selected]="o.id === ortofotoSeleccionada">
+                                {{ o.nombre }}
+                            </option>
+                            }
+                        </select>
+
+                        <label class="opciones">
+                            <input type="checkbox" [checked]="ortofotoVisible()" (change)="alternarOrtofoto()" />
+                            Mostrar ortofoto
+                        </label>
+
+                        <label class="opciones">
+                            <input type="checkbox" [checked]="mesasVisibles()" (change)="alternarMesas()" />
+                            Mesas
+                        </label>
+
+                        <label class="opciones">
+                            <input type="checkbox" [checked]="depositacionesVisibles()"
+                                (change)="alternarDepositaciones()" />
+                            Depositaciones
+                        </label>
+
+                    </div>
+
+                </section>
+
+
+                <!-- TOPOGRAFÍAS -->
+                <section class="grupo-herramientas">
+
+                    <h4>▷ Topografías</h4>
+
+                </section>
+
+
+                <!-- OTROS -->
+                <section class="grupo-herramientas">
+
+                    <h4>▷ Otros</h4>
+
+                </section>
+
+
+                <!-- ACCIONES -->
+                <div class="acciones-herramientas">
+
+                    <button class="btn-cancelar">
+                        Cancelar
+                    </button>
+
+                    <button class="btn-filtrar">
+                        Filtrar
+                    </button>
+
+                </div>
+            </div>
+
+            <button class="btn-planeacion">
+                Planeacion Shifting
+            </button>
+        </div>
+
+
+
+        }
+
+    </div>
+
+</div>

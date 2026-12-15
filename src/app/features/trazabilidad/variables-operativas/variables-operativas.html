@@ -1,0 +1,60 @@
+<div class="page-container">
+
+    <app-info-diaria></app-info-diaria>
+
+
+    <!-- Botones selecciona de vistas [Ultima depositacion - Humedad - Nivel freático]-->
+    <div class="selector-vistas">
+
+        <button [class.activo]="vistaActual() === 'depositacion'" (click)="cambiarVista('depositacion')">
+            Última depositación
+        </button>
+
+        <button [class.activo]="vistaActual() === 'humedad'" (click)="cambiarVista('humedad')">
+            Humedad
+        </button>
+
+        <button [class.activo]="vistaActual() === 'nivelFreatico'" (click)="cambiarVista('nivelFreatico')">
+            Nivel freático
+        </button>
+
+    </div>
+    <!-- Botones selecciona de vistas [Ultima depositacion - Humedad - Nivel freático]-->
+
+
+    <!-- switch entre vistas segun boton el boton presionado !Falta completar humedad y nivel freático!-->
+    <div class="contenido-vista">
+        @switch (vistaActual()) {
+
+        @case ('depositacion') {
+        <app-ultima-depositacion 
+            [bloqueActual]="bloqueActual()" 
+            [posicionEsparcidor]="ultimaPosicionEsparcidorUnico()"
+            [grietasSemana]="grietasSemana()" 
+            [grietasPorBloque]="grietasPorBloque()"
+            [(bloqueSeleccionado)]="bloqueSeleccionado" 
+            (expandidoEstado)="expandido.set($event)">
+            
+            @if (expandido()){
+            <app-georreferencia />
+            }
+        </app-ultima-depositacion>
+        }
+
+        @case ('humedad') {
+        <app-humedad />
+        @if (expandido()){
+        <app-georreferencia />
+        }
+        }
+
+        @case ('nivelFreatico') {
+        <p>Vista de nivel freático en construcción.</p>
+        }
+
+        }
+    </div>
+    <!-- switch entre vistas segun boton el boton presionado !Falta completar humedad y nivel freático!-->
+
+
+</div>

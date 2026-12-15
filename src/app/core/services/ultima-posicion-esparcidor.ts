@@ -1,8 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
-import { FeaturePosicionEsparcidor, UltimaPosicionEsparcidor } from '../../features/variables-operativas/ultima-depositacion/models/ultima-posicion-esparcidor.model';
-import { FeatureUltimaPosicionMesa, UltimaPosicionMesa } from '../../features/variables-operativas/ultima-depositacion/models/ultima-posicion-mesa.model';
+import { FeaturePosicionEsparcidor, UltimaPosicionEsparcidor } from '../../shared/components/models/ultima-posicion-esparcidor.model';
+import { FeatureUltimaPosicionMesa, UltimaPosicionMesa } from '../../shared/components/models/ultima-posicion-mesa.model';
 
 
 @Injectable({ providedIn: 'root' })

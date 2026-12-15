@@ -1,5 +1,7 @@
 @use 'mdb-angular-ui-kit/assets/scss/mdb.free.scss';
 
+@import "@fortawesome/fontawesome-free/css/all.min.css";
+
 :root {
   --mdb-body-font-family: "Roboto", sans-serif;
   --space-xs: 0.25rem; // 4px
@@ -13,6 +15,12 @@
 
   --BLOQUES_POR_FILA: 33;
   --MESAS_POR_BLOQUE: 10;
+
+  --color-tarjetas: #F2F6F9;
+  --color-fondo: #FFFFFF;
+  --color-titulos: #3C6E71;
+  
+  --color-background: #F2F6F9;
 }
 
 body {

@@ -5,6 +5,11 @@
 .main-content{
   display: flex;
   flex-direction: column;
+  border: 1px solid rgba(218,230,234,.9);
+  border-radius: 15px;
+  padding: 20px 15px;
+  box-shadow: 0 3px 10px #1f444e0b,0 8px 22px #1f444e09;
+  background-color: white;
 }
 
 
@@ -15,7 +20,6 @@
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  padding: 10px 10px;
   position:relative;
 }
 
@@ -136,6 +140,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  //border: 1px solid #000;
 }
 .hoy    { background-color: #E97132; }
 .reciente { background-color: #F2AA84; }
@@ -208,6 +213,7 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  //border: 1px solid #000;
 
   /* Lado izquierdo recto, lado derecho redondeado */
   border-radius: 0 9999px 9999px 0;
@@ -236,34 +242,38 @@
 }
 
 .boton-filtro {
-    cursor: pointer;
+  cursor: pointer;
 }
 
 .panel-filtros {
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
-    z-index: 1000;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 1000;
 
-    min-width: 220px;
-    padding: 12px;
+  min-width: 260px;
+  padding: 18px;
 
-    background: white;
-    border: 1px solid #ddd;
-    border-radius: 8px;
-    box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgb(15 23 42 / 15%);
 
-    display: flex;
-    flex-direction: column;
-    gap: 22px;
-    white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  white-space: nowrap;
 }
 
-
-
-.acciones-filtro{
+.acciones-filtro {
   display: flex;
   gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.acciones-filtro button {
+  flex: 1;
 }
 
 .grietas {

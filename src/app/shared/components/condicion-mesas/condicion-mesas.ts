@@ -2,12 +2,14 @@ import { Component, computed, input, output, signal, model, effect } from '@angu
 
 export type TipoFiltro = 'mes' | 'semana' | 'shifting';
 
+export type TipoResumen = 'Valor prioritario' | 'Valor más alto' | 'Promedio';
+
 export interface FiltroDatos {
-  periodo: TipoFiltro | null;
+  periodo: TipoFiltro;
   desde: string;
   hasta: string;
   tipoDato: string;
-  tipoResumen: string;
+  tipoResumen: TipoResumen;
 }
 
 export interface BloqueVisual {

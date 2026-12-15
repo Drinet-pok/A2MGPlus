@@ -2,9 +2,9 @@ import { AfterViewInit, Component, inject, OnDestroy } from '@angular/core';
 import * as L from 'leaflet';
 import 'leaflet-rotate';
 import { UltimaPosicionEsparcidorService } from '../../../core/services/ultima-posicion-esparcidor';
-import { FeaturePosicionEsparcidor } from '../../../features/variables-operativas/ultima-depositacion/models/ultima-posicion-esparcidor.model';
+import { FeaturePosicionEsparcidor } from '../models/ultima-posicion-esparcidor.model';
 import { PosicionMesasService } from '../../../core/services/posicion-mesas';
-import { FeaturePosicionMesas } from '../../../features/variables-operativas/ultima-depositacion/models/posicion-mesas.model';
+import { FeaturePosicionMesas } from '../models/posicion-mesas.model';
 
 @Component({
   selector: 'app-georreferencia',
@@ -19,7 +19,7 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
   private divisor?: L.Polygon;
   private resizeObserver?: ResizeObserver;
   private rafId = 0;
-  private poligonosVisibles = true;
+  private poligonosVisibles = false;
   private vistaLista = false; // true cuando ya se ajustó la vista al menos una vez
   private rendererMesas = L.canvas({ padding: 0.5 });
 
@@ -30,13 +30,13 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
    * true  → mapa libre (drag y zoom fino) + panel de debug.
    * false → mapa bloqueado y ajustado a los polígonos.
    */
-  private readonly MODO_AJUSTE = true;
+  private readonly MODO_AJUSTE = false;
 
   /** Rotación del mapa (grados) */
   private readonly BEARING = 43;
 
   /** Separación (metros) antes de la mesa inicial y después de la final */
-  private readonly MARGEN_M = 10;
+  private readonly MARGEN_M = 20;
 
   /** Códigos preferidos para la mesa inicial y final del shifting actual */
   private readonly CODIGO_INICIAL = '1';
@@ -48,6 +48,7 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
   private readonly CENTRO_DEFECTO: L.LatLngTuple = [-22.56989970847931, -69.86796584702523];
 
   private readonly MODO_VISTA: 'ancho' | 'contain' = 'ancho';
+
 
   /** Vértices [lng, lat] de la mesa inicial y final (se llenan al cargar la API) */
   private poligonoInicial: [number, number][] = [];
@@ -92,7 +93,7 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
 
     const bounds = L.latLngBounds([-22.594, -69.886], [-22.549, -69.838]);
 
-    L.tileLayer('http://10.10.10.238:9955/consultas/raster/tiles/{z}/{x}/{y}.png', {
+    L.tileLayer('http://10.10.10.238:9955/consultas/rasters/1/tiles/{z}/{x}/{y}.png', {
       minZoom: 14,
       maxNativeZoom: 19,
       maxZoom: 25,
@@ -113,13 +114,18 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
     });
 
     // Mesas: todo lo que depende de ellas va aquí dentro, cuando los datos ya llegaron
-    this.servicePosicionMesas.obtenerFeaturesMesas().subscribe(mesas => {
-      if (!mesas?.length) return;
-      if (!this.obtenerLimitesMesas(mesas)) return;
+    this.servicePosicionMesas.obtenerFeaturesMesas().subscribe({
+      next: mesas => {
+        if (!mesas?.length) return;
 
-      this.dibujarMesas();
-      this.agregarDivisor();
-      this.ajustarAPoligonos();
+        // Mantener las coordenadas originales como un solo anillo.
+        if (!this.obtenerLimitesMesas(mesas)) return;
+
+        this.dibujarMesas();
+        this.agregarDivisor();
+        this.ajustarAPoligonos();
+      },
+      error: err => console.error('Error cargando mesas', err),
     });
 
     const el = this.map.getContainer();
@@ -128,9 +134,13 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
       this.rafId = requestAnimationFrame(() => {
         this.map.invalidateSize({ animate: false });
         // En modo bloqueado siempre se reajusta; en modo libre solo si aún no se ajustó
-        if (!this.MODO_AJUSTE || !this.vistaLista) {
-          this.ajustarAPoligonos();
-        }
+        this.resizeObserver = new ResizeObserver(() => {
+          cancelAnimationFrame(this.rafId);
+          this.rafId = requestAnimationFrame(() => {
+            this.map.invalidateSize({ animate: false });
+            this.ajustarAPoligonos();
+          });
+        });
       });
     });
     this.resizeObserver.observe(el);
@@ -149,6 +159,7 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
       -Infinity
     );
 
+    console.log('shiftingActual:', shiftingActual, typeof shiftingActual);
     const delShifting = mesas.filter(m => m.properties.shifting === shiftingActual);
     if (!delShifting.length) return false;
 
@@ -165,12 +176,12 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
     if (codigo(mesaInicial) !== this.CODIGO_INICIAL || codigo(mesaFinal) !== this.CODIGO_FINAL) {
       console.warn(
         `No están las mesas ${this.CODIGO_INICIAL} y ${this.CODIGO_FINAL} en el shifting ${shiftingActual}. ` +
-          `Se usan ${codigo(mesaInicial)} y ${codigo(mesaFinal)}.`
+        `Se usan ${codigo(mesaInicial)} y ${codigo(mesaFinal)}.`
       );
     }
 
     // Anillo exterior sin el punto de cierre repetido: 4 vértices [lng, lat]
-    const vertices = (f: FeaturePosicionMesas) => f.geometry.coordinates[0].slice(0, 4);
+    const vertices = (f: FeaturePosicionMesas) => f.geometry.coordinates.slice(0, 4);
 
     this.poligonoInicial = vertices(mesaInicial);
     this.poligonoFinal = vertices(mesaFinal);
@@ -182,20 +193,36 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
   private dibujarMesas(): void {
     this.capaSecciones.clearLayers();
 
+    const features = this.mesasActuales.map(m => ({
+      ...m,
+      geometry: {
+        ...m.geometry,
+        coordinates: [m.geometry.coordinates],
+      },
+    }));
+
     const opciones = {
       renderer: this.rendererMesas,
-      style: { color: '#FBE3D6', weight: 1.5, fillColor: '#FBE3D6', fillOpacity: 0.3 },
+      style: {
+        color: '#FBE3D6',
+        weight: 1.5,
+        fillColor: '#FBE3D6',
+        fillOpacity: 0.3,
+      },
       onEachFeature: (f: any, layer: L.Layer) =>
         layer.bindPopup(
           `<strong>Mesa ${f.properties.codigo}</strong><br>Shifting: ${f.properties.shifting}`
         ),
     } as L.GeoJSONOptions;
 
-    L.geoJSON({ type: 'FeatureCollection', features: this.mesasActuales } as any, opciones).addTo(
-      this.capaSecciones
-    );
+    L.geoJSON({
+      type: 'FeatureCollection',
+      features,
+    } as any, opciones).addTo(this.capaSecciones);
 
-    if (this.poligonosVisibles) this.capaSecciones.addTo(this.map);
+    if (this.poligonosVisibles) {
+      this.capaSecciones.addTo(this.map);
+    }
   }
 
   /** Rectángulo delgado que recorre el centro del lado largo, de la mesa inicial a la final */

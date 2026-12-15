@@ -72,12 +72,12 @@
                 <label>
                     Desde
                     <input type="date" [value]="borrador().desde"
-                        (change)="cambiar({ desde: $any($event.target).value, periodo: null })" />
+                        (change)="cambiar({ desde: $any($event.target).value, periodo: 'semana' })" />
                 </label>
                 <label>
                     Hasta
                     <input type="date" [value]="borrador().hasta"
-                        (change)="cambiar({ hasta: $any($event.target).value, periodo: null })" />
+                        (change)="cambiar({ hasta: $any($event.target).value, periodo: 'semana' })" />
                 </label>
             </fieldset>
 
