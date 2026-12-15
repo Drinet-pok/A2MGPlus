@@ -10,10 +10,11 @@ app-navbar {
 }
 
 .layout-body {
+  position: relative; // referencia del menú lateral flotante en móvil
   display: flex;
   flex: 1;
   min-height: 0;
-  overflow: hidden;     
+  overflow: hidden;
 }
 
 app-sidebar {
@@ -27,6 +28,10 @@ app-sidebar {
   flex: 1;
   min-width: 0;
   padding: var(--space-lg);
-  overflow-y: auto; 
+  overflow-y: auto;
   background-color: var(--color-background);
+
+  @media (max-height: 800px), (max-width: 767px) {
+    padding: var(--space-md);
+  }
 }

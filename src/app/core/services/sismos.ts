@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { map } from 'rxjs';
+import { environment } from '../../../environments/environment';
 
 @Injectable({
   providedIn: 'root',
@@ -12,7 +13,7 @@ contarUltimas24h() {
   const desde = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
   return this.http
-    .get<{ metadata: { count: number } }>('https://earthquake.usgs.gov/fdsnws/event/1/query', {
+    .get<{ metadata: { count: number } }>(environment.sismos, {
       params: {
         format: 'geojson',
         latitude: -22.573896,

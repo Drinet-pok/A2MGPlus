@@ -48,4 +48,6 @@ button {
 
 .leyenda H2 {
   color: #368385;
+  // Títulos de tarjeta: 2rem en pantallas grandes, más chicos en las pequeñas
+  font-size: clamp(1.25rem, 0.9rem + 0.9vw, 2rem);
 }

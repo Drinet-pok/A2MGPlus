@@ -39,7 +39,7 @@ type Columna =
 
 const MESAS_POR_BLOQUE = 10;
 const BLOQUES_POR_LUGAR = 330 / MESAS_POR_BLOQUE;
-const TOTAL_BLOQUES = BLOQUES_POR_LUGAR * 2 + 1; // 45: el último es el bloque especial
+const TOTAL_BLOQUES = BLOQUES_POR_LUGAR * 2 + 1; // 67: el último es el bloque especial (mesa 331)
 const MESA_GIRO = 331;
 const LUGARES = ['barranco', 'cordillera'] as const;
 
@@ -85,7 +85,7 @@ export class UltimaDepositacion implements OnInit {
 
   private readonly diasPorPeriodo = { semana: 7, mes: 30 };
 
-  readonly tiposResumen: TipoResumen[] = ['Valor prioritario', 'Valor más alto', 'Promedio'];
+  readonly tiposResumen: TipoResumen[] = ['Valor más alto', 'Promedio'];
 
   // ═══════════════════════════════════════════
   // 4. ESTADO
@@ -109,7 +109,7 @@ export class UltimaDepositacion implements OnInit {
     desde: '',
     hasta: '',
     tipoDato: 'Ultima Depositación',
-    tipoResumen: 'Valor prioritario'
+    tipoResumen: 'Valor más alto'
   });
 
   borrador = signal<FiltroDatos>({ ...this.filtro() });
@@ -132,9 +132,8 @@ export class UltimaDepositacion implements OnInit {
     this.cambiar({ desde: s.desde, hasta: s.hasta, periodo: 'shifting' });
   }
 
-  modoResumen = computed<TipoResumen>(() =>
-    this.filtro().tipoDato === 'UGM' ? this.filtro().tipoResumen : 'Valor prioritario'
-  );
+  /** Cómo resumir la UGM de un bloque o mesa en el período (solo afecta al tipo de dato UGM). */
+  modoResumen = computed<TipoResumen>(() => this.filtro().tipoResumen);
 
   // ═══════════════════════════════════════════
   // 6. REGISTROS: días y filtrado
@@ -207,62 +206,75 @@ export class UltimaDepositacion implements OnInit {
   // 7. VISTA GENERAL: un color por bloque
   // ═══════════════════════════════════════════
 
-  // Recorre el registro de cada bloque y devuelve la fecha más reciente (en días), la UGM mayor y la granulometría mayor
+  // Agrupa los registros del período por bloque y resume cada grupo (misma regla que las casillas)
   registroPorBloques = computed(() => {
-    const bloques: BloqueRegistro[] = Array.from({ length: TOTAL_BLOQUES }, () => ({
-      dias: Infinity,
-      ugm: -Infinity,
-      ugmClave: 0,
-      granulometria: -Infinity,
-    }));
+    const grupos: RegistroConDias[][] = Array.from({ length: TOTAL_BLOQUES }, () => []);
 
     for (const r of this.registrosFiltrados()) {
-      const columna = Math.max(0, Math.ceil(r.mesa / MESAS_POR_BLOQUE) - 1);
+      const i = this.indiceBloque(r);
+      if (i !== null) grupos[i].push(r);
+    }
 
-      const fila = LUGARES.indexOf(r.lugar.toLowerCase() as any);
-      if (fila < 0) continue;
+    const modo = this.modoResumen();
+    return grupos.map(g => this.resumirRegistros(g, modo));
+  });
 
-      const i = fila * BLOQUES_POR_LUGAR + columna;
+  /**
+   * Resume un grupo de registros (un bloque o una mesa):
+   * fecha más reciente (en días), granulometría mayor y UGM según el modo:
+   * - 'Valor más alto': la UGM con el valor individual más alto del período.
+   * - 'Promedio': promedia cada UGM en el período y elige la de mayor promedio.
+   * Si ninguna UGM es mayor que 0, queda ugmClave 0 ("Sin datos").
+   */
+  private resumirRegistros(registros: RegistroConDias[], modo: TipoResumen): BloqueRegistro {
+    const resumen: BloqueRegistro = { dias: Infinity, ugm: 0, ugmClave: 0, granulometria: -Infinity };
+    if (registros.length === 0) return resumen;
 
-      if (r.dias < bloques[i].dias) bloques[i].dias = r.dias;
-      if (r.granulometria200 > bloques[i].granulometria) bloques[i].granulometria = r.granulometria200;
+    const sumas = new Map<string, number>();
 
-      const maxUgm = Object.entries(r.ugm).reduce(
-        (max, [clave, valor]) => (valor > max.valor ? { clave, valor } : max),
-        { clave: '', valor: -Infinity }
-      );
+    for (const r of registros) {
+      if (r.dias < resumen.dias) resumen.dias = r.dias;
+      if (r.granulometria200 > resumen.granulometria) resumen.granulometria = r.granulometria200;
 
-      if (maxUgm.valor > bloques[i].ugm) {
-        bloques[i].ugm = maxUgm.valor;
-        bloques[i].ugmClave = Number(maxUgm.clave.replace('valor', ''));
+      for (const [clave, valor] of Object.entries(r.ugm)) {
+        if (modo === 'Promedio') {
+          sumas.set(clave, (sumas.get(clave) ?? 0) + valor);
+        } else if (valor > resumen.ugm) {
+          resumen.ugm = valor;
+          resumen.ugmClave = Number(clave.replace('valor', ''));
+        }
       }
     }
 
-    return bloques;
-  });
+    if (modo === 'Promedio') {
+      for (const [clave, suma] of sumas) {
+        const promedio = Math.round((suma / registros.length) * 100) / 100;
+        if (promedio > resumen.ugm) {
+          resumen.ugm = promedio;
+          resumen.ugmClave = Number(clave.replace('valor', ''));
+        }
+      }
+    }
+
+    return resumen;
+  }
+
+  /** Índice (0-based) del bloque de un registro, o null si la mesa o el lugar no son válidos. */
+  private indiceBloque(r: RegistroConDias): number | null {
+    if (r.mesa === MESA_GIRO) return TOTAL_BLOQUES - 1;
+    if (!(r.mesa >= 1 && r.mesa < MESA_GIRO)) return null;
+
+    const fila = LUGARES.indexOf((r.lugar ?? '').toLowerCase() as (typeof LUGARES)[number]);
+    if (fila < 0) return null;
+
+    return fila * BLOQUES_POR_LUGAR + Math.ceil(r.mesa / MESAS_POR_BLOQUE) - 1;
+  }
 
   bloquesVisuales = computed<BloqueVisual[]>(() =>
     this.registroPorBloques().map(b => ({
       clase: claseColor(b, this.filtro().tipoDato),
     }))
   );
-
-  obtenerColorClase(reg: RegistroConDias): string {
-    const maxUgm = Object.entries(reg.ugm).reduce(
-      (max, [clave, valor]) => (valor > max.valor ? { clave, valor } : max),
-      { clave: '', valor: -Infinity }
-    );
-
-    return claseColor(
-      {
-        dias: reg.dias,
-        ugm: maxUgm.valor,
-        ugmClave: Number(maxUgm.clave.replace('valor', '')),
-        granulometria: reg.granulometria200,
-      },
-      this.filtro().tipoDato
-    );
-  }
 
   // ═══════════════════════════════════════════
   // 8. BLOQUE SELECCIONADO (detalle)
@@ -343,28 +355,31 @@ export class UltimaDepositacion implements OnInit {
     const registros = this.mesasBloque();
     const porGranulometria = this.filtro().tipoDato === 'Granulometría';
     const grietas = this.grietasBloque();
+    const tipoDato = this.filtro().tipoDato;
+    const modo = this.modoResumen();
 
     return this.mesasIndividuales().map(numeroMesa => {
       const delaMesa = registros.filter(r => r.mesa === numeroMesa);
 
+      // registro que se muestra en la casilla (módulo/ciclo o granulometría)
       const elegido = [...delaMesa].sort((a, b) =>
         porGranulometria
           ? b.granulometria200 - a.granulometria200  // mayor granulometría primero
           : a.dias - b.dias                          // más reciente primero
       )[0] ?? null;
 
-      let ugmMax: number | null = null;
-      let ugmTipo: string | null = null;
+      // color y UGM con la misma regla que el bloque, sobre todo el período
+      const resumen = this.resumirRegistros(delaMesa, modo);
+      const hayUgm = resumen.ugmClave > 0;
 
-      if (elegido) {
-        const [clave, valor] = Object.entries(elegido.ugm)
-          .reduce((max, actual) => (actual[1] > max[1] ? actual : max));
-
-        ugmMax = valor;                          // ej: 3.5
-        ugmTipo = clave.replace('valor', '');    // ej: '24'
-      }
-
-      return { numeroMesa, registro: elegido, ugmMax, ugmTipo, grietas };
+      return {
+        numeroMesa,
+        registro: elegido,
+        clase: claseColor(resumen, tipoDato),
+        ugmMax: hayUgm ? resumen.ugm : null,                // ej: 3.5
+        ugmTipo: hayUgm ? String(resumen.ugmClave) : null,  // ej: '24'
+        grietas,
+      };
     });
   });
 

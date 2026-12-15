@@ -1,5 +1,6 @@
 import {AfterViewInit,Component,ElementRef,OnDestroy,ViewChild,signal,} from '@angular/core';
 import * as L from 'leaflet';
+import { environment } from '../../../environments/environment';
 
 interface Ortofoto {id: number;nombre: string;}
 
@@ -17,7 +18,7 @@ export class VistaAerea implements AfterViewInit, OnDestroy {
   private resizeObserver?: ResizeObserver;
 
   /** La URL final es {base}/{id}/tiles/{z}/{x}/{y}.png */
-  private readonly URL_ORTOFOTOS = 'http://10.10.10.238:9955/consultas/rasters';
+  private readonly URL_ORTOFOTOS = environment.ortofotos;
 
   private readonly BOUNDS = L.latLngBounds([-22.594, -69.886], [-22.549, -69.838]);
 

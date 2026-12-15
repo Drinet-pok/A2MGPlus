@@ -36,7 +36,7 @@ export class ResumenGeneral {
     desde: '',
     hasta: '',
     tipoDato: 'Ultima Depositación',
-    tipoResumen: 'Valor prioritario'
+    tipoResumen: 'Valor más alto'
   });
 
   borrador = signal<FiltroDatos>({ ...this.filtro() });

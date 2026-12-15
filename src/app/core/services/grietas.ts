@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { GrietasCriticas, GrietasPorMesa } from '../../shared/components/models/grietas-criticas.model';
+import { environment } from '../../../environments/environment';
 
 @Injectable({
   providedIn: 'root',
@@ -9,7 +10,7 @@ import { GrietasCriticas, GrietasPorMesa } from '../../shared/components/models/
 export class GrietasService {
   private http = inject(HttpClient);
 
-  private readonly urlGrietasCriticas = 'https://a2mgdemo.emt.cl/api/esparcidor/verdaderas/grietas/mesa';
+  private readonly urlGrietasCriticas = environment.grietasCriticas;
 
   obtenerGrietasCriticas(): Observable<GrietasPorMesa> {
     return this.http.get<GrietasPorMesa>(this.urlGrietasCriticas);

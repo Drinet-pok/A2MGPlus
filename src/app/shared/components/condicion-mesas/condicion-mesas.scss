@@ -51,8 +51,9 @@
 .vehiculo{
   display: flex;
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 4px 10px;
 }
 
 .boton-filtro{
@@ -89,7 +90,8 @@
 
   color: #333;
   white-space: nowrap;
-
+  // Escala con el ancho de la cuadrícula para que los números no se junten
+  font-size: clamp(0.55rem, 0.9cqw, 1rem);
 }
 
 // Fin marcas mesas
@@ -125,7 +127,18 @@
   //flex:1;
   flex: 22 1 0; //cambio debido a item final
   min-width: 0;
-  
+}
+
+// En pantallas angostas la cuadrícula conserva un ancho legible y se desplaza
+// horizontalmente dentro de la tarjeta, en vez de achicar las casillas.
+@media (max-width: 767px) {
+  .contenedor-cuadricula {
+    overflow-x: auto;
+  }
+
+  .contenedor-cuadricula-correa {
+    min-width: 40rem;
+  }
 }
 
 .cuadricula {
@@ -233,6 +246,23 @@
 .item-final.seleccionado {
   outline: 3px solid #000;
   outline-offset: -3px;
+}
+
+/* Flecha del botón "Filtrar datos": gira suavemente al abrir/cerrar el panel */
+.flecha-filtros {
+  display: inline-block; /* transform no aplica a elementos inline */
+  margin-left: 0.25rem;
+  transition: transform 0.25s ease;
+}
+
+.flecha-filtros.abierta {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flecha-filtros {
+    transition: none;
+  }
 }
 
 .contenedor-filtros {

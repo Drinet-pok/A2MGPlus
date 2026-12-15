@@ -9,6 +9,7 @@ import { PosicionMesasService } from '../../../core/services/posicion-mesas';
 import { UltimaDepositacionService } from '../variables-operativas/ultima-depositacion/services/ultima-depositacion';
 import { FeaturePosicionMesas } from '../../../shared/components/models/posicion-mesas.model';
 import { RegistroDepositacion } from '../../../shared/components/models/registro-depositacion.model';
+import { environment } from '../../../../environments/environment';
 
 // ─────────────────────────────────────────────
 // Tipos
@@ -92,7 +93,7 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
   private destroyRef = inject(DestroyRef);
 
   // Configuración fija
-  private readonly URL_ORTOFOTOS = 'http://10.10.10.238:9955/consultas/rasters';
+  private readonly URL_ORTOFOTOS = environment.ortofotos;
 
   private readonly BOUNDS = L.latLngBounds(
     [-22.594, -69.886],

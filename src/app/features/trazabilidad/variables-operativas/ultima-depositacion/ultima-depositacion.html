@@ -1,4 +1,4 @@
-<div class="page-container">
+<div class="page-container" [class.con-mapa]="expandido()">
 
     <app-condicion-mesas [mesas]="bloquesVisuales()" [posicion]="bloqueActual()" [seleccionada]="bloqueActivo()"
         (seccionClick)="seleccionarBloque($event)" [grietas]="grietasPorBloque()" (abrirPanel)="copiarFiltro()"
@@ -166,6 +166,19 @@
                 }
             </fieldset>
 
+            @if (borrador().tipoDato === 'UGM') {
+            <fieldset>
+                <span class="leyenda-filtro">UGM por</span>
+                @for (r of tiposResumen; track r) {
+                <label>
+                    <input type="radio" name="tipoResumen" [value]="r" [checked]="borrador().tipoResumen === r"
+                        (change)="cambiar({ tipoResumen: r })" />
+                    {{ r }}
+                </label>
+                }
+            </fieldset>
+            }
+
             <fieldset>
                 <span class="leyenda-filtro">Filtro de fechas</span>
 
@@ -231,7 +244,7 @@
                         <div class="cuadricula" [style.--columnas]="mesasIndividuales().length">
                             @for (celda of casillasBloque(); track celda.numeroMesa) {
                             @if (celda.registro; as reg) {
-                            <div class="item" [class]="obtenerColorClase(reg)"
+                            <div class="item" [class]="celda.clase"
                                 [class.seleccionado]="mesaSeleccionada() === celda.numeroMesa"
                                 (click)="seleccionarMesa(celda.numeroMesa)">
                                 @if (mesasConGrieta().has(celda.numeroMesa)) {
@@ -251,7 +264,11 @@
                                 @if(filtro().tipoDato === 'Ultima Depositación') {
                                 <h4>M{{ reg.modulo }}-T{{ reg.ciclo }}</h4>
                                 }@else if (filtro().tipoDato === 'UGM') {
+                                @if (celda.ugmTipo) {
                                 <h4>UGM{{celda.ugmTipo}}<wbr>{{celda.ugmMax}}%</h4>
+                                } @else {
+                                <h4>--</h4>
+                                }
                                 }@else if (filtro().tipoDato === 'Granulometría') {
                                 <h4>G{{ reg.granulometria200 }}</h4>}
 
@@ -314,7 +331,7 @@
                 </div>
             </div>
 
-            <div class="tabla-scroll" [class.expandido]="!expandido()">
+            <div class="tabla-scroll">
                 <table class="tabla-detalles">
                     <thead>
                         <tr>

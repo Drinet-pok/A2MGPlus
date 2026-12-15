@@ -5,6 +5,7 @@ import { UltimaPosicionEsparcidorService } from '../../../core/services/ultima-p
 import { FeaturePosicionEsparcidor } from '../models/ultima-posicion-esparcidor.model';
 import { PosicionMesasService } from '../../../core/services/posicion-mesas';
 import { FeaturePosicionMesas } from '../models/posicion-mesas.model';
+import { environment } from '../../../../environments/environment';
 
 @Component({
   selector: 'app-georreferencia',
@@ -93,7 +94,7 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
 
     const bounds = L.latLngBounds([-22.594, -69.886], [-22.549, -69.838]);
 
-    L.tileLayer('http://10.10.10.238:9955/consultas/rasters/1/tiles/{z}/{x}/{y}.png', {
+    L.tileLayer(`${environment.ortofotos}/1/tiles/{z}/{x}/{y}.png`, {
       minZoom: 14,
       maxNativeZoom: 19,
       maxZoom: 25,

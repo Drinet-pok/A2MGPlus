@@ -1,11 +1,47 @@
+// Se estira para llenar el alto que le da variables-operativas.
 :host {
-  display: block;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .page-container {
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-xl);
+  gap: var(--space-md);
+
+  @media (max-height: 760px) {
+    gap: var(--space-sm);
+  }
+
+  // Pantallas anchas pero bajas (notebooks): el mapa proyectado y los detalles
+  // van lado a lado bajo Condición mesas, porque apilados no caben en el alto.
+  @media (min-width: 1024px) and (max-height: 1000px) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+
+    &.con-mapa {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    }
+
+    app-condicion-mesas {
+      grid-column: 1 / -1;
+    }
+
+    .detalles {
+      grid-column: -2 / -1;
+      grid-row: 2;
+      min-height: auto;
+    }
+
+    // Columna más angosta: la leyenda EA/EM/EB más chica para que no ocupe varias líneas
+    .comportamiento {
+      font-size: 0.85rem;
+      gap: 0.25rem 0.75rem;
+    }
+  }
 }
 
 .leyenda {
@@ -14,7 +50,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem 2rem;
-  padding: 10px;
+  padding: 4px 10px 6px;
+
+  h2 {
+    margin-bottom: 0;
+  }
+
+  @media (max-height: 800px) {
+    padding: 4px 10px;
+    row-gap: 0.25rem;
+  }
 }
 
 .sub-leyenda {
@@ -30,31 +75,49 @@
 
 
 
+// Detalles toma el espacio vertical que sobra (lo comparte con el mapa cuando
+// está visible). La tabla es la parte que se encoge y hace scroll por dentro.
 .detalles {
+  flex: 3 1 0;
+  // Sin mínimo fijo: el mínimo es su propio contenido, así la tabla nunca se sale de la tarjeta
   display: flex;
   flex-direction: column;
-  padding-inline: var(--space-sm);
   border: 1px solid rgba(218,230,234,.9);
   border-radius: 15px;
-  padding: 20px 15px;
+  padding: 12px 15px 20px;
   box-shadow: 0 3px 10px #1f444e0b,0 8px 22px #1f444e09;
   background-color: white;
+
+  @media (max-height: 800px) {
+    padding: 12px 12px;
+  }
+
+  @media (max-height: 760px) {
+    padding: 8px 12px;
+  }
 }
 
 .tabla-scroll {
-  max-height: 20vh;
+  flex: 1 1 0;
+  min-height: 6rem;
   overflow: auto;
 
-  &.expandido {
-    max-height: 43vh; // tamaño expandido
+  // Pantallas altas (diseño apilado): encabezado + al menos 3 registros visibles
+  @media (min-height: 1001px) {
+    min-height: 12rem;
+  }
+
+  @media (max-height: 760px) {
+    min-height: 4.75rem;
   }
 }
 
 .contenedor-tabla-detalles {
+  flex: 1 1 0; // sin min-height: 0, para que nunca quede más bajo que la cuadrícula + el mínimo de la tabla
   position: relative;
   border-radius: 1.5rem;
   border: 1px solid #B7B7B7;
-  overflow: hidden;
+  overflow: clip; // recorta las esquinas como hidden, pero respeta el alto mínimo del contenido
   gap: 10px;
   display: flex;
   flex-direction: column;
@@ -126,7 +189,8 @@
 }
 
 .contenedor-cuadricula-correa {
-  --lado-mesa: 5rem;
+  // Lado máximo de cada casilla: se achica en pantallas bajas para dejar sitio a la tabla
+  --lado-mesa: clamp(2.5rem, 7vh, 5rem);
   width: 100%;
   max-width: calc(10 * var(--lado-mesa) + 14 * 2px);
   container-type: inline-size;
@@ -271,9 +335,9 @@ th.ordenable:hover {
 .nivel-riesgo{
   display: flex;
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-
+  gap: 4px 10px;
 }
 .bajo,.medio,.alto{
   display: flex;

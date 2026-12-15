@@ -1,7 +1,39 @@
+// La vista ocupa todo el alto disponible de .contenido: las secciones flexibles
+// (mapa y detalles) se reparten el espacio sobrante. Si la pantalla es tan baja
+// que no caben sus alturas mínimas, la página crece y aparece el scroll.
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.page-container,
+.contenido-vista {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+
+  @media (max-height: 760px) {
+    gap: var(--space-sm);
+  }
+}
+
+app-georreferencia {
+  flex: 2 1 0;
+  min-height: 12rem;
+  // El mapa no impone su alto natural: solo llena el espacio que le dan, con este mínimo
+  contain: size;
+
+  @media (max-height: 800px) {
+    min-height: 9rem;
+  }
+}
+
 .selector-vistas {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
-  margin: 10px 0;
 
   button {
     padding: 10px 18px;
@@ -10,8 +42,12 @@
     background-color: #e8e8e8;
     border-radius: 5px;
 
+    @media (max-height: 760px) {
+      padding: 6px 14px;
+    }
+
     &.activo {
-      background-color: #1d567a;
+      background: linear-gradient(110deg, #167e84, #269b9c);
       color: white;
     }
   }

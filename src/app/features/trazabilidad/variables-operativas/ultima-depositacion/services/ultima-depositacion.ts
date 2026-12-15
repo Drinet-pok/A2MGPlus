@@ -4,6 +4,7 @@ import { delay, map, of } from 'rxjs';
 import { FeatureRegistroDepositacionesMesa, RegistroDepositacion, RegistroDepositacionesMesa, } from '../../../../../shared/components/models/registro-depositacion.model';
 import { RegistroMesa } from '../../../../../shared/components/models/registro-depositacion-ui.model';
 import { GRIETAS_MOCK } from '../../../../../core/services/mocks/grietas.mock';
+import { environment } from '../../../../../../environments/environment';
 
 const MESAS_POR_LUGAR = 330;
 const COMPORTAMIENTOS = ['EA', 'EM', 'EB', 'EM-EA'] as const;
@@ -25,7 +26,7 @@ export class UltimaDepositacionService {
 
   obtenerRegistros() {
     return this.http
-      .get<RegistroDepositacionesMesa>('https://a2mgdemo.emt.cl/api/esparcidor/depositaciones/mesas') // ← tu URL real
+      .get<RegistroDepositacionesMesa>(environment.registroDepositacionMesa)
       .pipe(map(fc => fc.features.map(f => this.mapear(f))));
   }
 
@@ -34,9 +35,7 @@ export class UltimaDepositacionService {
   }
 
   obtenerDepositacionesGenerales() {
-    return this.http.get<RegistroDepositacion[]>(
-      'https://a2mgdemo.emt.cl/api/esparcidor/depositaciones'
-    );
+    return this.http.get<RegistroDepositacion[]>(environment.registroDepositaciones);
   }
 
   private mapear(f: FeatureRegistroDepositacionesMesa): RegistroMesa {
@@ -44,7 +43,7 @@ export class UltimaDepositacionService {
 
     return {
       id: p.depositacion_id,
-      fecha: p.fecha.slice(0, 10),
+      fecha: (p.fecha ?? '').slice(0, 10),
       modulo: num(p.modulo),
       ugm: {
         valor10: redondear(num(p.ugm_10), 2),
@@ -63,7 +62,7 @@ export class UltimaDepositacionService {
       estrategiaRiego: p.estrategia_riesgo,
       tiempoDrenajeDias: redondear(num(p.tiempo_drenaje), 1),
       mesa: this.resolverMesa(num(p.mesa_id), p.rango_depositacion),
-      lugar: p.lugar,
+      lugar: p.lugar ?? '',
       comportamiento: esComportamiento(p.comportamiento) ? p.comportamiento : null,
       ciclo: p.ciclo,
     };
@@ -73,7 +72,7 @@ export class UltimaDepositacionService {
   private resolverMesa(mesaId: number, rango: string): number {
     const mesa = mesaId > MESAS_POR_LUGAR ? mesaId - MESAS_POR_LUGAR : mesaId;
 
-    const [a, b] = rango.split('-').map(Number);
+    const [a, b] = (rango ?? '').split('-').map(Number);
     const min = Math.min(a, b);
     const max = Math.max(a, b);
 

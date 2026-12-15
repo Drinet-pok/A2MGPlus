@@ -30,6 +30,24 @@
     padding-top: 10vh;
 }
 
+// En móvil el menú abierto flota sobre el contenido en vez de empujarlo,
+// y el menú contraído es más angosto.
+@media (max-width: 767px) {
+    .sidebar {
+        position: absolute;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        z-index: 1100;
+        box-shadow: 4px 0 16px rgba(0, 0, 0, 0.15);
+    }
+
+    .sidebar-contraido {
+        width: 4rem;
+        padding-inline: 0.5rem;
+    }
+}
+
 .item-menu{
     display: flex;
     align-items: center;

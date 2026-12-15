@@ -100,11 +100,14 @@ export class VariablesOperativas {
         continue;
       }
 
-      const columna = Math.max(0, Math.ceil(g.mesa / MESAS_POR_BLOQUE) - 1);
+      if (!(g.mesa >= 1 && g.mesa < MESA_GIRO)) continue;
+      const columna = Math.ceil(g.mesa / MESAS_POR_BLOQUE) - 1;
 
+      // mismo orden que la grilla de CondicionMesas: barranco arriba (0), cordillera abajo (1)
+      const lugar = (g.lugar ?? '').toLowerCase();
       let fila: number;
-      if (g.lugar === 'Cordillera') fila = 0;
-      else if (g.lugar === 'Barranco') fila = 1;
+      if (lugar === 'barranco') fila = 0;
+      else if (lugar === 'cordillera') fila = 1;
       else continue;
 
       bloques[fila * BLOQUES_POR_LUGAR + columna] = 1;
