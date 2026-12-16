@@ -1,14 +1,12 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { delay, map, of } from 'rxjs';
-import { FeatureRegistroDepositacionesMesa, RegistroDepositacion, RegistroDepositacionesMesa, } from '../../../../../shared/components/models/registro-depositacion.model';
+import { RegistroDepositacion, RegistroDepositacionMesa, RegistroDepositacionesMesa } from '../../../../../shared/components/models/registro-depositacion.model';
 import { RegistroMesa } from '../../../../../shared/components/models/registro-depositacion-ui.model';
 import { GRIETAS_MOCK } from '../../../../../core/services/mocks/grietas.mock';
 import { environment } from '../../../../../../environments/environment';
 
 const MESAS_POR_LUGAR = 330;
-const COMPORTAMIENTOS = ['EA', 'EM', 'EB', 'EM-EA'] as const;
-type Comportamiento = typeof COMPORTAMIENTOS[number];
 
 const num = (v: unknown): number => Number(v ?? 0) || 0;
 
@@ -17,8 +15,6 @@ const redondear = (v: number, decimales: number): number => {
   return Math.round(v * f) / f;
 };
 
-const esComportamiento = (v: string): v is Comportamiento =>
-  (COMPORTAMIENTOS as readonly string[]).includes(v);
 
 @Injectable({ providedIn: 'root' })
 export class UltimaDepositacionService {
@@ -27,7 +23,7 @@ export class UltimaDepositacionService {
   obtenerRegistros() {
     return this.http
       .get<RegistroDepositacionesMesa>(environment.registroDepositacionMesa)
-      .pipe(map(fc => fc.features.map(f => this.mapear(f))));
+      .pipe(map(registros => registros.map(r => this.mapear(r))));
   }
 
   obtenerGrietas() {
@@ -38,9 +34,7 @@ export class UltimaDepositacionService {
     return this.http.get<RegistroDepositacion[]>(environment.registroDepositaciones);
   }
 
-  private mapear(f: FeatureRegistroDepositacionesMesa): RegistroMesa {
-    const p = f.properties;
-
+  private mapear(p: RegistroDepositacionMesa): RegistroMesa {
     return {
       id: p.depositacion_id,
       fecha: (p.fecha ?? '').slice(0, 10),
@@ -63,8 +57,9 @@ export class UltimaDepositacionService {
       tiempoDrenajeDias: redondear(num(p.tiempo_drenaje), 1),
       mesa: this.resolverMesa(num(p.mesa_id), p.rango_depositacion),
       lugar: p.lugar ?? '',
-      comportamiento: esComportamiento(p.comportamiento) ? p.comportamiento : null,
+      comportamiento: p.comportamiento || null, // tal como viene de la API (EA, EM-EB, EM/EB…)
       ciclo: p.ciclo,
+      shifting: num(p.shifting),
     };
   }
 

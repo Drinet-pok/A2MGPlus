@@ -35,7 +35,7 @@ export class ResumenGeneral {
     periodo: 'semana',
     desde: '',
     hasta: '',
-    tipoDato: 'Ultima Depositación',
+    tipoDato: 'Última depositación',
     tipoResumen: 'Valor más alto'
   });
 

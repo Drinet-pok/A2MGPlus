@@ -1,11 +1,54 @@
 import { Component, computed, inject, signal, OnInit, input, model, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { UltimaDepositacionService } from './services/ultima-depositacion';
+import { UltimoShiftingService } from '../../../../core/services/ultimo-shifting';
 import { RegistroMesa, RegistroConDias } from '../../../../shared/components/models/registro-depositacion-ui.model';
 import { Grietas } from '../../../../shared/components/models/grietas.models';
 import { CondicionMesas, FiltroDatos, BloqueVisual, TipoResumen } from '../../../../shared/components/condicion-mesas/condicion-mesas';
-import { claseColor } from '../../../../shared/components/utils/clase-color';
+import { claseColor, textoValor, TipoDato } from '../../../../shared/components/utils/clase-color';
 import { FeaturePosicionEsparcidor } from '../../../../shared/components/models/ultima-posicion-esparcidor.model';
+import { IconoEsparcidor } from '../../../../shared/components/iconos/icono-esparcidor';
+import { IconoGrieta } from '../../../../shared/components/iconos/icono-grieta';
+
+interface ItemLeyenda {
+  clase: string;
+  texto: string;
+}
+
+/** Leyenda de colores de cada capa. */
+const LEYENDAS: Record<TipoDato, { titulo: string; items: ItemLeyenda[] }> = {
+  'Última depositación': {
+    titulo: 'Última depositación',
+    items: [
+      { clase: 'antiguedad-hoy', texto: 'Últimas 24 horas' },
+      { clase: 'antiguedad-semana', texto: '2 a 7 días' },
+      { clase: 'antiguedad-antigua', texto: 'Más de 7 días' },
+      { clase: 'sin-datos', texto: 'Sin datos' },
+    ],
+  },
+  UGM: {
+    titulo: 'UGM',
+    items: [
+      ...[10, 20, 21, 24, 30, 40].map(n => ({ clase: `ugm-${n}`, texto: `UGM${n}` })),
+      { clase: 'sin-datos', texto: 'Sin datos' },
+    ],
+  },
+  'Granulometría': {
+    titulo: 'Granulometría #200 (%)',
+    items: [
+      { clase: 'granulo-alta', texto: 'Alta (≥ 16)' },
+      { clase: 'granulo-media', texto: 'Media (10–15)' },
+      { clase: 'granulo-baja', texto: 'Baja (≤ 9)' },
+      { clase: 'sin-datos', texto: 'Sin datos' },
+    ],
+  },
+};
+
+const NOMBRE_PERIODO: Record<string, string> = {
+  semana: 'Última semana',
+  mes: 'Último mes',
+  shifting: 'Último shifting',
+};
 
 // ─────────────────────────────────────────────
 // Tipos
@@ -17,14 +60,6 @@ interface BloqueRegistro {
   ugmClave: number; // 24, 30, etc.
   granulometria: number;
 }
-
-export interface Shifting {
-  id: string;
-  nombre: string;
-  desde: string; // 'yyyy-MM-dd'
-  hasta: string;
-}
-
 
 type Columna =
   | 'fecha' | 'mesa' | 'modulo' | 'lugar' | 'ciclo' | 'comportamiento'
@@ -47,7 +82,7 @@ const LUGARES = ['barranco', 'cordillera'] as const;
 
 @Component({
   selector: 'app-ultima-depositacion',
-  imports: [CondicionMesas, NgTemplateOutlet],
+  imports: [CondicionMesas, NgTemplateOutlet, IconoEsparcidor, IconoGrieta],
   templateUrl: './ultima-depositacion.html',
   styleUrl: './ultima-depositacion.scss',
 })
@@ -71,17 +106,13 @@ export class UltimaDepositacion implements OnInit {
   // ═══════════════════════════════════════════
 
   private ultimaDepositacionService = inject(UltimaDepositacionService);
+  private ultimoShiftingService = inject(UltimoShiftingService);
 
   // ═══════════════════════════════════════════
   // 3. CONFIGURACIÓN FIJA
   // ═══════════════════════════════════════════
 
-  readonly shiftings: Shifting[] = [
-    { id: 'S17', nombre: 'Shifting 17', desde: '2026-05-02', hasta: '2026-11-20' },
-    { id: 'S18', nombre: 'Shifting 18', desde: '2026-01-30', hasta: '2027-11-30' },
-  ];
-
-  readonly tiposDato = ['Ultima Depositación', 'UGM', 'Granulometría'];
+  readonly tiposDato: TipoDato[] = ['Última depositación', 'UGM', 'Granulometría'];
 
   private readonly diasPorPeriodo = { semana: 7, mes: 30 };
 
@@ -93,6 +124,21 @@ export class UltimaDepositacion implements OnInit {
 
   registros = signal<RegistroMesa[]>([]);
   cargando = signal(true);
+
+  /** Código del shifting actual según el servicio de último shifting (null mientras no responde). */
+  ultimoShifting = signal<number | null>(null);
+
+  /**
+   * Shifting que usa el filtro "Último shifting": el del servicio y, si aún no responde
+   * o falla, el más alto presente en los registros.
+   */
+  shiftingActual = computed<number | null>(() => {
+    const delServicio = this.ultimoShifting();
+    if (delServicio !== null) return delServicio;
+
+    const registros = this.registros();
+    return registros.length ? Math.max(...registros.map(r => r.shifting)) : null;
+  });
 
   expandido = signal(true);
   mesaSeleccionada = signal<number | null>(null);
@@ -108,11 +154,34 @@ export class UltimaDepositacion implements OnInit {
     periodo: 'semana',
     desde: '',
     hasta: '',
-    tipoDato: 'Ultima Depositación',
+    tipoDato: 'Última depositación',
     tipoResumen: 'Valor más alto'
   });
 
   borrador = signal<FiltroDatos>({ ...this.filtro() });
+
+  /** La capa se aplica al instante (no pasa por el panel de filtros). */
+  cambiarCapa(tipoDato: TipoDato) {
+    this.filtro.update(f => ({ ...f, tipoDato }));
+    this.borrador.update(b => ({ ...b, tipoDato }));
+  }
+
+  leyenda = computed(() => LEYENDAS[this.filtro().tipoDato]);
+
+  /** Texto del filtro aplicado, visible con el panel cerrado. */
+  resumenFiltro = computed(() => {
+    const { periodo, desde, hasta, tipoDato, tipoResumen } = this.filtro();
+
+    const shifting = this.shiftingActual();
+    const partes = [
+      periodo === 'shifting' && shifting !== null
+        ? `Shifting ${shifting}`
+        : periodo ? NOMBRE_PERIODO[periodo] : `${desde || '…'} – ${hasta || '…'}`,
+    ];
+    if (tipoDato === 'UGM') partes.push(tipoResumen);
+
+    return partes.join(' · ');
+  });
 
   copiarFiltro() {
     this.borrador.set({ ...this.filtro() });
@@ -124,12 +193,6 @@ export class UltimaDepositacion implements OnInit {
 
   aplicarFiltro() {
     this.filtro.set(this.borrador());
-  }
-
-  seleccionarShifting(id: string) {
-    const s = this.shiftings.find(x => x.id === id);
-    if (!s) return;
-    this.cambiar({ desde: s.desde, hasta: s.hasta, periodo: 'shifting' });
   }
 
   /** Cómo resumir la UGM de un bloque o mesa en el período (solo afecta al tipo de dato UGM). */
@@ -175,12 +238,10 @@ export class UltimaDepositacion implements OnInit {
       (a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()
     );
 
+    // Por el campo shifting del registro, no por fechas
     if (periodo === 'shifting') {
-      const s = this.shiftingVigente();
-      return todos.filter(r => {
-        const fecha = String(r.fecha).slice(0, 10);
-        return fecha >= s.desde && fecha <= s.hasta;
-      });
+      const shifting = this.shiftingActual();
+      return shifting === null ? [] : todos.filter(r => r.shifting === shifting);
     }
 
     if (periodo) {
@@ -193,14 +254,6 @@ export class UltimaDepositacion implements OnInit {
       return (!desde || fecha >= desde) && (!hasta || fecha <= hasta);
     });
   });
-
-  /** Shifting que contiene la fecha de hoy; si hoy cae entre dos, el último iniciado. */
-  private shiftingVigente(): Shifting {
-    const hoy = new Date().toLocaleDateString('sv-SE'); // 'yyyy-MM-dd' en hora local
-    return this.shiftings.find(s => hoy >= s.desde && hoy <= s.hasta)
-      ?? [...this.shiftings].filter(s => s.desde <= hoy).pop()
-      ?? this.shiftings[0];
-  }
 
   // ═══════════════════════════════════════════
   // 7. VISTA GENERAL: un color por bloque
@@ -270,11 +323,13 @@ export class UltimaDepositacion implements OnInit {
     return fila * BLOQUES_POR_LUGAR + Math.ceil(r.mesa / MESAS_POR_BLOQUE) - 1;
   }
 
-  bloquesVisuales = computed<BloqueVisual[]>(() =>
-    this.registroPorBloques().map(b => ({
-      clase: claseColor(b, this.filtro().tipoDato),
-    }))
-  );
+  bloquesVisuales = computed<BloqueVisual[]>(() => {
+    const tipoDato = this.filtro().tipoDato;
+    return this.registroPorBloques().map(b => ({
+      clase: claseColor(b, tipoDato),
+      titulo: textoValor(b, tipoDato),
+    }));
+  });
 
   // ═══════════════════════════════════════════
   // 8. BLOQUE SELECCIONADO (detalle)
@@ -376,6 +431,8 @@ export class UltimaDepositacion implements OnInit {
         numeroMesa,
         registro: elegido,
         clase: claseColor(resumen, tipoDato),
+        titulo: `Mesa ${numeroMesa} · ${textoValor(resumen, tipoDato)}`
+          + (elegido ? ` · M${elegido.modulo}-T${elegido.ciclo} (${elegido.fecha})` : ''),
         ugmMax: hayUgm ? resumen.ugm : null,                // ej: 3.5
         ugmTipo: hayUgm ? String(resumen.ugmClave) : null,  // ej: '24'
         grietas,
@@ -385,6 +442,14 @@ export class UltimaDepositacion implements OnInit {
 
   seleccionarMesa(n: number) {
     this.mesaSeleccionada.update(actual => actual === n ? null : n);
+  }
+
+  /** Enter o espacio sobre una casilla enfocada equivale a un clic. */
+  teclaMesa(evento: KeyboardEvent, n: number) {
+    if (evento.key === 'Enter' || evento.key === ' ') {
+      evento.preventDefault();
+      this.seleccionarMesa(n);
+    }
   }
 
   // ═══════════════════════════════════════════
@@ -401,8 +466,14 @@ export class UltimaDepositacion implements OnInit {
   }
 
   indicador(columna: Columna) {
-    if (this.ordenColumna() !== columna) return '';
+    if (this.ordenColumna() !== columna) return '⇅';
     return this.ordenDireccion() === 'asc' ? '▲' : '▼';
+  }
+
+  /** Valor de aria-sort para el encabezado de una columna. */
+  ariaOrden(columna: Columna) {
+    if (this.ordenColumna() !== columna) return 'none';
+    return this.ordenDireccion() === 'asc' ? 'ascending' : 'descending';
   }
 
   valorDe(registro: any, ruta: string) {
@@ -451,6 +522,12 @@ export class UltimaDepositacion implements OnInit {
         this.cargando.set(false);
       },
       error: () => this.cargando.set(false)
+    });
+
+    // Si falla, shiftingActual usa el shifting más alto de los registros
+    this.ultimoShiftingService.obtenerUltimoShifting().subscribe({
+      next: (codigo) => this.ultimoShifting.set(Number(codigo)),
+      error: () => this.ultimoShifting.set(null),
     });
   }
 }

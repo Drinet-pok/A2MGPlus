@@ -27,33 +27,25 @@
   margin: 0;
 }
 
-/* Nivel de riesgo */
+/* Título + selector de capa */
 
-.bajo,.medio,.alto{
+.titulo-capas {
   display: flex;
-  flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 8px 16px;
 }
 
-.bajo svg{
-  color: #E97132;
-}
-
-.medio svg{
-  color: #F2AA84;
-}
-
-.alto svg{
-  color: #FBE3D6;
-}
 /* Vehiculo */
 
+// Mismo tamaño de texto que la leyenda de colores, para que ambas quepan en la línea del título
 .vehiculo{
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 10px;
+  font-size: 0.875rem;
 }
 
 .boton-filtro{
@@ -153,28 +145,31 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  //border: 1px solid #000;
 }
-.hoy    { background-color: #E97132; }
-.reciente { background-color: #F2AA84; }
-.pasado     { background-color: #FBE3D6; }
-.UGM10     { background-color: #E67C73; }
-.UGM20     { background-color: #F2CD5C; }
-.UGM21     { background-color: #D4D4D4; }
-.UGM24     { background-color: #D96D9A; }
-.UGM30     { background-color: #6290C3; }
-.UGM40     { background-color: #76BA86; }
-.UGM0     { background-color: #f5f4f4c5; }
+// Los colores de las casillas (.antiguedad-*, .ugm-*, .sin-datos…) son globales: ver styles.scss
 
-.humedad-alta  { background-color: #00ACA8; }
-.humedad-media { background-color: #98E0D7; }
-.humedad-baja  { background-color: #DEF6F1; }
+/* Indicador de carga sobre la grilla */
 
-.size-6 {
-  stroke: #727171;
-  stroke-width: 0.75;
+.contenedor-cuadricula {
+  position: relative;
+
+  &.cargando .contenedor-cuadricula-correa,
+  &.cargando .item-final {
+    opacity: 0.35;
+  }
 }
 
+.capa-carga {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 500;
+  color: var(--color-titulos);
+}
 
 
 /* Correa*/
@@ -202,17 +197,29 @@
 .icono-esparcidor {
   width: 85%;
   height: 85%;
-  color: #000;
 }
 
+.icono-leyenda {
+  width: 40px;
+  height: 30px;
+}
 
-
-.item {
+// Selección: borde doble (blanco por dentro, oscuro por fuera) para que se vea sobre cualquier color
+.item,
+.item-final {
   cursor: pointer;
 
   &.seleccionado {
-    outline: 3px solid #000;
-    outline-offset: -3px;   // negativo para que no se corte ni desborde la cuadrícula
+    outline: 2px solid #111;
+    outline-offset: -2px;
+    box-shadow: inset 0 0 0 4px #fff;
+    z-index: 2;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--color-titulos);
+    outline-offset: 1px;
+    z-index: 3;
   }
 }
 
@@ -243,10 +250,6 @@
   z-index: 2;
 }
 
-.item-final.seleccionado {
-  outline: 3px solid #000;
-  outline-offset: -3px;
-}
 
 /* Flecha del botón "Filtrar datos": gira suavemente al abrir/cerrar el panel */
 .flecha-filtros {
@@ -267,8 +270,74 @@
 
 .contenedor-filtros {
     position: relative;
-    display: inline-block;
-    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+}
+
+// El filtro va solo en su propia línea, alineado a la derecha, bajo el título,
+// las leyendas y la simbología.
+.leyenda .contenedor-filtros {
+  flex-basis: 100%;
+  justify-content: flex-end;
+}
+
+/* Botones del panel de filtros */
+.acciones-filtro .btn {
+  border-radius: 8px;
+}
+
+/* Filtrar: mismo turquesa que los íconos de info diaria */
+.btn.boton-marca {
+  background: linear-gradient(110deg, #167e84, #269b9c);
+  color: #fff;
+  border: none;
+
+  &:hover,
+  &:focus-visible,
+  &:active {
+    background: linear-gradient(110deg, #126a6f, #1f8586);
+    color: #fff;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #167e84;
+    outline-offset: 2px;
+  }
+}
+
+/* Cancelar: turquesa muy suave, en lugar del azul de MDB */
+.btn.boton-cancelar {
+  background-color: #E8F1F2;
+  color: #167e84;
+  border: none;
+  box-shadow: none;
+
+  &:hover,
+  &:focus-visible,
+  &:active {
+    background-color: #D6E7E9;
+    color: #126a6f;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #167e84;
+    outline-offset: 2px;
+  }
+}
+
+/* Filtro aplicado, visible con el panel cerrado */
+.filtro-activo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background-color: #E8F1F2;
+  color: var(--color-titulos);
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .boton-filtro {
@@ -308,11 +377,8 @@
 
 .grietas {
   position: absolute;
-  top: 3px;
-  right: 3px;
-  color: red;
-}
-
-.grietas-leyenda{
-  color: red;
+  top: 2px;
+  right: 2px;
+  width: 14px;
+  height: 14px;
 }

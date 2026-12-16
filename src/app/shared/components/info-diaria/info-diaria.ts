@@ -19,7 +19,7 @@ export class InfoDiaria {
   precipitaciones = signal<PrecipitacionesModel[]>([]);
   viento = signal<VientoModel[]>([]);
   trabajosDias = signal<TrabajosDiasModel[]>([]);
-  sismosDia = signal<number>(0);
+  sismosDia = signal<number | null>(null);
 
   precipitacionActual = computed(() => {
     const lista = this.precipitaciones();

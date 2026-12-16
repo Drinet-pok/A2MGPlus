@@ -22,18 +22,11 @@ export interface RegistroDepositacion {
   lugar?: string;
 }
 
-export interface RegistroDepositacionesMesa {
-  type: 'FeatureCollection';
-  features: FeatureRegistroDepositacionesMesa[];
-}
+/** Respuesta de /depositaciones/mesas: arreglo plano de registros, sin geometría. */
+export type RegistroDepositacionesMesa = RegistroDepositacionMesa[];
 
-export interface FeatureRegistroDepositacionesMesa {
-  type: 'Feature';
-  geometry: { type: 'Point'; coordinates: [number, number][] };
-  properties: PropiedadesDepositacionMesa;
-}
-
-export interface PropiedadesDepositacionMesa {
+/** Un registro de depositación por mesa, tal como llega de la API. */
+export interface RegistroDepositacionMesa {
   configuracion_mesas_id: number;
   modulo: number;
   rango_depositacion: string;
@@ -47,13 +40,13 @@ export interface PropiedadesDepositacionMesa {
   estrategia_riesgo: string;
   tiempo_drenaje: number;
   fecha_creacion: string;
-  fecha_modificacion: string;
+  fecha_modificacion: string | null;
   mesa_id: number;
   mesa_codigo: string;
   lugar: string;
   comportamiento: string;
   ciclo: number;
-  shifting_id: number;
+  shifting: number;
   depo_fecha: string;
   fecha: string;
   depositacion_id: number;

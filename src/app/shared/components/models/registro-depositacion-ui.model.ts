@@ -20,8 +20,9 @@ export interface RegistroMesa {
   tiempoDrenajeDias: number;
   mesa: number;
   lugar: string;
-  comportamiento: 'EA' | 'EM' | 'EB' | 'EM-EA' | null;
-  ciclo: number;    
+  comportamiento: string | null;   // valor de la API sin normalizar (EA, EM-EB, EM/EB…)
+  ciclo: number;
+  shifting: number;           // código del shifting, p. ej. 17
 }
 
 export type RegistroConDias = RegistroMesa & { dias: number };

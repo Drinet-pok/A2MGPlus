@@ -3,8 +3,16 @@
         <span class="leyenda">
             <H2>Georreferencia</H2>
         </span>
-        
-        <div class="contenedor-mapa">
-            <div id="map"></div>
+
+        <div class="contenedor-mapa" [attr.aria-busy]="!vistaLista()">
+            <!-- El mapa se oculta hasta ajustarse a las mesas, para no mostrar la vista por defecto -->
+            <div id="map" [class.oculto]="!vistaLista()"></div>
+
+            @if (!vistaLista()) {
+            <div class="carga-mapa" role="status">
+                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                Cargando mapa…
+            </div>
+            }
         </div>
     </div>

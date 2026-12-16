@@ -21,6 +21,122 @@
   --color-titulos: #3C6E71;
   
   --color-background: #F2F6F9;
+
+  // ── Colores de las casillas de mesas (compartidos por todas las grillas) ──
+  // Antigüedad de la última depositación (secuencial: más oscuro = más reciente)
+  --c-antiguedad-hoy: #E97132;
+  --c-antiguedad-semana: #F2AA84;
+  --c-antiguedad-antigua: #FBE3D6;
+
+  // UGM: tonos pastel de la paleta del proyecto (no reemplazar por otros colores)
+  --c-ugm-10: #E67C73;
+  --c-ugm-20: #F2CD5C;
+  --c-ugm-21: #D4D4D4;
+  --c-ugm-24: #D96D9A;
+  --c-ugm-30: #6290C3;
+  --c-ugm-40: #76BA86;
+
+  // Humedad
+  --c-humedad-alta: #00ACA8;
+  --c-humedad-media: #98E0D7;
+  --c-humedad-baja: #DEF6F1;
+
+  // Sin datos: gris rayado, para que no se confunda con un valor
+  --c-sin-datos-fondo: #F1F3F5;
+  --c-sin-datos-raya: #CED4DA;
+
+  --c-grieta: #C1121F;
+  --c-texto-oscuro: #1B1B1B;
+}
+
+// ── Clases de color de las casillas ──
+// Se usan en condicion-mesas, ultima-depositacion, humedad y en las leyendas (.muestra).
+.antiguedad-hoy,
+.granulo-alta { background-color: var(--c-antiguedad-hoy); color: var(--c-texto-oscuro); }
+.antiguedad-semana,
+.granulo-media { background-color: var(--c-antiguedad-semana); color: var(--c-texto-oscuro); }
+.antiguedad-antigua,
+.granulo-baja { background-color: var(--c-antiguedad-antigua); color: var(--c-texto-oscuro); }
+
+.ugm-10 { background-color: var(--c-ugm-10); color: var(--c-texto-oscuro); }
+.ugm-20 { background-color: var(--c-ugm-20); color: var(--c-texto-oscuro); }
+.ugm-21 { background-color: var(--c-ugm-21); color: var(--c-texto-oscuro); }
+.ugm-24 { background-color: var(--c-ugm-24); color: var(--c-texto-oscuro); }
+.ugm-30 { background-color: var(--c-ugm-30); color: var(--c-texto-oscuro); }
+.ugm-40 { background-color: var(--c-ugm-40); color: var(--c-texto-oscuro); }
+
+.humedad-alta { background-color: var(--c-humedad-alta); color: var(--c-texto-oscuro); }
+.humedad-media { background-color: var(--c-humedad-media); color: var(--c-texto-oscuro); }
+.humedad-baja { background-color: var(--c-humedad-baja); color: var(--c-texto-oscuro); }
+
+.sin-datos {
+  background-color: var(--c-sin-datos-fondo);
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 4px,
+    var(--c-sin-datos-raya) 4px 5px
+  );
+  color: #6c757d;
+}
+
+// Leyenda de colores: muestra (cuadrado) + texto
+.leyenda-colores {
+  font-size: 0.875rem; // texto secundario: deja sitio a la simbología en la línea del título
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.leyenda-colores .item-leyenda {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.muestra {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 18%);
+  flex-shrink: 0;
+}
+
+// Control segmentado (capas de datos, pestañas)
+.segmentado {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 8px;
+  background-color: #EEF2F4;
+
+  button {
+    border: none;
+    background: transparent;
+    padding: 4px 12px;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    color: #334155;
+    cursor: pointer;
+    white-space: nowrap;
+
+    &:hover {
+      background-color: rgb(255 255 255 / 60%);
+    }
+
+    &.activo {
+      background-color: #fff;
+      color: var(--color-titulos);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgb(15 23 42 / 15%);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-titulos);
+      outline-offset: 1px;
+    }
+  }
 }
 
 body {

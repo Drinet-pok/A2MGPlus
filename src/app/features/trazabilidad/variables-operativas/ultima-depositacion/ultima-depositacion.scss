@@ -102,9 +102,11 @@
   min-height: 6rem;
   overflow: auto;
 
-  // Pantallas altas (diseño apilado): encabezado + al menos 3 registros visibles
+  // Pantallas altas (diseño apilado): encabezado + al menos 3 registros visibles.
+  // Escala con el alto para que en ~1080px quepa todo sin scroll de la página
+  // (12rem completos desde ~1280px de alto).
   @media (min-height: 1001px) {
-    min-height: 12rem;
+    min-height: clamp(9rem, 15vh, 12rem);
   }
 
   @media (max-height: 760px) {
@@ -131,13 +133,19 @@
   /* para que quede por encima del contenido */
   background: transparent;
   border: none;
+  border-radius: 6px;
   cursor: pointer;
-  padding: 4px;
+  padding: 4px 6px;
+  color: #475569;
+
+  &:hover {
+    background-color: #f1f3f5;
+  }
 }
 
 .tabla-detalles {
   width: 100%;
-  border-collapse: separate; // antes: collapse
+  border-collapse: separate; // necesario para sticky con bordes
   border-spacing: 0;
   font-size: 0.85rem;
   border-top: 1px solid #dee2e6;
@@ -145,7 +153,7 @@
 
   th,
   td {
-    border-right: 1px solid #dee2e6; // antes: border en los 4 lados
+    border-right: 1px solid #dee2e6;
     border-bottom: 1px solid #dee2e6;
     padding: 0.5rem 0.75rem;
     text-align: center;
@@ -153,24 +161,45 @@
     white-space: nowrap;
   }
 
+  // Números con dígitos de igual ancho (centrados, como el resto de la tabla)
+  td.num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  // Encabezado fijo completo (las dos filas), sin depender de la altura de cada fila
+  thead {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
+
   thead th {
     background-color: #f1f3f5;
     font-weight: 600;
-    position: sticky; // encabezado fijo
-    z-index: 1;
-  }
-
-  thead tr:first-child th {
-    top: 0;
-  }
-
-  thead tr:nth-child(2) th {
-    top: 37px; // altura de la primera fila (ver nota)
+    line-height: 1.25;
   }
 
   tbody tr:hover {
     background-color: #f8f9fa;
   }
+
+  .fila-vacia {
+    padding: 1.25rem;
+    text-align: center;
+    color: #6c757d;
+    white-space: normal;
+  }
+}
+
+// Indicador de orden: tenue cuando la columna no está ordenada
+.orden {
+  font-size: 0.75em;
+  opacity: 0.4;
+}
+
+th[aria-sort='ascending'] .orden,
+th[aria-sort='descending'] .orden {
+  opacity: 1;
 }
 
 
@@ -212,57 +241,31 @@
   align-items: center;
   justify-content: center;
   position: relative;
+  cursor: pointer;
 
+  // Selección: borde doble (blanco por dentro, oscuro por fuera) para que se vea sobre cualquier color
   &.seleccionado {
-    outline: 3px solid #0000007c;
-    outline-offset: -3px;   // hacia adentro, para que no se corte
+    outline: 3px solid #111;
+    outline-offset: -3px;
+    box-shadow: inset 0 0 0 5px #fff;
     z-index: 2;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--color-titulos);
+    outline-offset: 1px;
+    z-index: 3;
   }
 }
 
+// Los colores de las casillas (.antiguedad-*, .ugm-*, .sin-datos…) son globales: ver styles.scss
+
 .item h4 {
-  font-size: clamp(0.4rem, 1.6cqw, 1.25rem);
+  // Mínimo legible; el detalle completo está en el tooltip
+  font-size: clamp(0.65rem, 1.6cqw, 1.25rem);
   text-align: center;
-}
-
-.hoy {
-  background-color: #E97132;
-}
-
-.reciente {
-  background-color: #F2AA84;
-}
-
-.pasado {
-  background-color: #FBE3D6;
-}
-
-.UGM10 {
-  background-color: #E67C73;
-}
-
-.UGM20 {
-  background-color: #F2CD5C;
-}
-
-.UGM21 {
-  background-color: #D4D4D4;
-}
-
-.UGM24 {
-  background-color: #D96D9A;
-}
-
-.UGM30 {
-  background-color: #6290C3;
-}
-
-.UGM40 {
-  background-color: #76BA86;
-}
-
-.UGM0 {
-  background-color: #f5f4f4c5;
+  color: inherit; // toma el color de texto definido para cada fondo
+  margin: 0;
 }
 
 /* Correa*/
@@ -329,52 +332,7 @@ th.ordenable:hover {
   position: absolute;
   top: 3px;
   right: 3px;
-  color: red;
 }
-
-.nivel-riesgo{
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-}
-.bajo,.medio,.alto{
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-}
-
-.bajo svg{
-  color: #E97132;
-}
-
-.medio svg{
-  color: #F2AA84;
-}
-
-.hoy    { background-color: #E97132; }
-.reciente { background-color: #F2AA84; }
-.pasado     { background-color: #FBE3D6; }
-.UGM10     { background-color: #E67C73; }
-.UGM20     { background-color: #F2CD5C; }
-.UGM21     { background-color: #D4D4D4; }
-.UGM24     { background-color: #D96D9A; }
-.UGM30     { background-color: #6290C3; }
-.UGM40     { background-color: #76BA86; }
-.UGM0     { background-color: #f5f4f4c5; }
-
-.alto svg {
-  color: #FBE3D6;
-}
-
-.LeyendaUGM10 svg { color: #E67C73; }
-.LeyendaUGM20 svg { color: #F2CD5C; }
-.LeyendaUGM21 svg { color: #D4D4D4; }
-.LeyendaUGM24 svg { color: #D96D9A; }
-.LeyendaUGM30 svg { color: #6290C3; }
-.LeyendaUGM40 svg { color: #76BA86; }
-.LeyendaUGM0 svg  { color: #f5f4f4c5; }
 
 .grupo-filtros {
   display: flex;
@@ -417,26 +375,6 @@ th.ordenable:hover {
   left: 50%;
   transform: translateX(-50%);
   width: 45%;
-  height: auto;
-  color: #000;
-  pointer-events: none; /* que el clic pase a la casilla */
-}
-
-.select-shifting {
-  padding: 5px 10px;
-  border: 1px solid #B7B7B7;
-  border-radius: 6px;
-  background-color: #fff;
-  color: #334155;
-  font-size: 13px;
-  cursor: pointer;
-  outline: none;
-
-  &:focus {
-    border-color: #3975d7;
-  }
-
-  &:hover {
-    border-color: #94a3b8;
-  }
+  aspect-ratio: 222 / 168;
+  color: currentColor; // negro o blanco según el fondo de la casilla
 }

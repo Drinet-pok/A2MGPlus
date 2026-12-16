@@ -50,11 +50,14 @@ export class Humedad implements OnInit {
   });
 
   bloquesVisuales = computed<BloqueVisual[]>(() =>
-    this.humedadPorBloque().map(h => ({ clase: this.claseHumedad(h) }))
+    this.humedadPorBloque().map(h => ({
+      clase: this.claseHumedad(h),
+      titulo: h === null ? 'Sin datos' : `Humedad: ${Math.round(h * 10) / 10}%`,
+    }))
   );
 
   claseHumedad(h: number | null): string {
-    if (h === null) return 'UGM0';
+    if (h === null) return 'sin-datos';
     if (h > 15) return 'humedad-alta';
     if (h >= 10) return 'humedad-media';
     return 'humedad-baja';

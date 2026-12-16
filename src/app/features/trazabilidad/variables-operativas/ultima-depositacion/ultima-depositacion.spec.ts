@@ -8,6 +8,7 @@ import { REGISTROS_DEPOSITACION_MOCK } from './models/registros-depositacion.moc
 
 import { of } from 'rxjs';
 import { UltimaDepositacionService } from './services/ultima-depositacion';
+import { UltimoShiftingService } from '../../../../core/services/ultimo-shifting';
 import { GRIETAS_MOCK } from './models/grietas.mock';
 import { POSICION_ESPARCIDOR_MOCK } from './models/posicion-esparcidor.mock';
 
@@ -30,6 +31,10 @@ describe('UltimaDepositacion', () => {
             obtenerPosiciones: () => of(POSICION_ESPARCIDOR_MOCK),
             obtenerGrietas: () => of(GRIETAS_MOCK),
           }
+        },
+        {
+          provide: UltimoShiftingService,
+          useValue: { obtenerUltimoShifting: () => of(17) }
         }
       ]
 
@@ -405,7 +410,7 @@ describe('UltimaDepositacion', () => {
 
     component.filtro.update(f => ({
       ...f,
-      tipoDato: 'Ultima Depositación',
+      tipoDato: 'Última depositación',
       periodo: null
     }));
 

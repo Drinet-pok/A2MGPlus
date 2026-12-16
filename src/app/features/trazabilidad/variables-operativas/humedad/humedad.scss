@@ -2,24 +2,7 @@
   display: block;
 }
 
-.bajo,.medio,.alto{
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-}
-
-.bajo svg {color: #DEF6F1;}
-.medio svg {color: #98E0D7;}
-.alto svg {color: #00ACA8;}
-.LeyendaUGM0 svg  { color: #f5f4f4c5; }
-
-.nivel-riesgo{
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-
-}
+// Colores de las casillas y de la leyenda: globales (ver styles.scss)
 
 [panel-filtros] {
   display: flex;

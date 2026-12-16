@@ -4,17 +4,20 @@
 
 
     <!-- Botones selecciona de vistas [Ultima depositacion - Humedad - Nivel freático]-->
-    <div class="selector-vistas">
+    <div class="selector-vistas" role="tablist" aria-label="Variable operativa">
 
-        <button [class.activo]="vistaActual() === 'depositacion'" (click)="cambiarVista('depositacion')">
-            Última depositación
+        <button type="button" role="tab" [class.activo]="vistaActual() === 'depositacion'"
+            [attr.aria-selected]="vistaActual() === 'depositacion'" (click)="cambiarVista('depositacion')">
+            Depositación
         </button>
 
-        <button [class.activo]="vistaActual() === 'humedad'" (click)="cambiarVista('humedad')">
+        <button type="button" role="tab" [class.activo]="vistaActual() === 'humedad'"
+            [attr.aria-selected]="vistaActual() === 'humedad'" (click)="cambiarVista('humedad')">
             Humedad
         </button>
 
-        <button [class.activo]="vistaActual() === 'nivelFreatico'" (click)="cambiarVista('nivelFreatico')">
+        <button type="button" role="tab" [class.activo]="vistaActual() === 'nivelFreatico'"
+            [attr.aria-selected]="vistaActual() === 'nivelFreatico'" (click)="cambiarVista('nivelFreatico')">
             Nivel freático
         </button>
 

@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, inject, OnDestroy } from '@angular/core';
+import { AfterViewInit, Component, inject, OnDestroy, signal } from '@angular/core';
 import * as L from 'leaflet';
 import 'leaflet-rotate';
 import { UltimaPosicionEsparcidorService } from '../../../core/services/ultima-posicion-esparcidor';
@@ -19,10 +19,21 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
   private capaSecciones = L.featureGroup();
   private divisor?: L.Polygon;
   private resizeObserver?: ResizeObserver;
-  private rafId = 0;
+  private temporizadorResize?: ReturnType<typeof setTimeout>;
   private poligonosVisibles = false;
-  private vistaLista = false; // true cuando ya se ajustó la vista al menos una vez
   private rendererMesas = L.canvas({ padding: 0.5 });
+
+  /** Última posición del esparcidor (se guarda para volver a dibujarla al reconstruir el mapa) */
+  private posicionEsparcidor: FeaturePosicionEsparcidor | null = null;
+
+  /** Tamaño del contenedor con el que se ajustó el mapa por última vez */
+  private tamanoAjuste = { w: 0, h: 0 };
+
+  /** true cuando la vista ya se ajustó a las mesas: recién ahí se muestra el mapa */
+  vistaLista = signal(false);
+
+  /** Clave de localStorage con los vértices de la mesa inicial y final del último ajuste */
+  private readonly CLAVE_CACHE = 'georreferencia:limites-mesas';
 
   private serviceEsparcidor = inject(UltimaPosicionEsparcidorService);
   private servicePosicionMesas = inject(PosicionMesasService);
@@ -66,13 +77,78 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit() {
+    // Si hay límites guardados de una visita anterior, el mapa se construye y ajusta de
+    // inmediato, sin esperar la API.
+    if (this.leerLimitesGuardados()) this.construirMapa();
+
+    // Marcador del esparcidor
+    this.serviceEsparcidor.obtenerUltimaPosicion().subscribe(pos => {
+      if (!pos) return;
+      this.posicionEsparcidor = pos;
+      if (this.map) this.agregarMarcadorEsparcidor(pos);
+    });
+
+    // Mesas: todo lo que depende de ellas va aquí dentro, cuando los datos ya llegaron
+    this.servicePosicionMesas.obtenerFeaturesMesas().subscribe({
+      next: mesas => {
+        if (!mesas?.length) return;
+
+        const limitesAntes = JSON.stringify([this.poligonoInicial, this.poligonoFinal]);
+
+        // Mantener las coordenadas originales como un solo anillo.
+        if (!this.obtenerLimitesMesas(mesas)) return;
+
+        const limitesCambiaron =
+          limitesAntes !== JSON.stringify([this.poligonoInicial, this.poligonoFinal]);
+
+        if (!this.map || limitesCambiaron) {
+          // Primer ajuste, o el shifting cambió respecto del guardado: mapa nuevo con la vista correcta
+          this.construirMapa();
+        } else {
+          // La vista ya es la correcta: solo se agregan las mesas
+          this.dibujarMesas();
+          this.agregarDivisor();
+        }
+      },
+      error: err => {
+        console.error('Error cargando mesas', err);
+        // Sin datos ni caché: se muestra el mapa en la vista por defecto para no dejarlo vacío
+        if (!this.map) this.construirMapa();
+      },
+    });
+
+    // Si el contenedor cambia de tamaño (ventana, sidebar, tabla expandida), se reconstruye el
+    // mapa con el ajuste nuevo. Con espera, para no rehacerlo en cada paso de un redimensionado.
+    const contenedor = document.getElementById('map');
+    if (!contenedor) return;
+    this.resizeObserver = new ResizeObserver(() => {
+      clearTimeout(this.temporizadorResize);
+      this.temporizadorResize = setTimeout(() => this.alCambiarTamano(contenedor), 150);
+    });
+    this.resizeObserver.observe(contenedor);
+  }
+
+  /**
+   * Crea el mapa (o lo vuelve a crear) y lo ajusta a las mesas con un único setView.
+   *
+   * Nota: con leaflet-rotate, un setView posterior a un cambio de tamaño del contenedor deja
+   * los tiles dibujados fuera de la vista. Por eso, en vez de reajustar un mapa existente,
+   * se construye uno nuevo: los datos ya están en memoria y los tiles en la caché del navegador.
+   */
+  private construirMapa(): void {
     const libre = this.MODO_AJUSTE;
 
+    if (this.map) {
+      this.map.remove();
+      this.marcadorEsparcidor = undefined;
+      this.divisor = undefined;
+    }
+    this.rendererMesas = L.canvas({ padding: 0.5 });
+
+    // Sin center/zoom: Leaflet no carga tiles hasta el primer setView (el del ajuste a las mesas)
     this.map = L.map('map', {
       rotate: true,
       bearing: this.BEARING,
-      center: this.CENTRO_DEFECTO,
-      zoom: 16,
       zoomSnap: 0,
       zoomDelta: 0.1,
       minZoom: 0,
@@ -86,13 +162,13 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
       zoomControl: false,
     } as any);
 
+    const bounds = L.latLngBounds([-22.594, -69.886], [-22.549, -69.838]);
+
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '© OpenStreetMap',
       maxNativeZoom: 19,
       maxZoom: 25,
     }).addTo(this.map);
-
-    const bounds = L.latLngBounds([-22.594, -69.886], [-22.549, -69.838]);
 
     L.tileLayer(`${environment.ortofotos}/1/tiles/{z}/{x}/{y}.png`, {
       minZoom: 14,
@@ -108,46 +184,40 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
       this.activarZoomFino();
     }
 
-    // Marcador del esparcidor
-    this.serviceEsparcidor.obtenerUltimaPosicion().subscribe(pos => {
-      if (!pos) return;
-      this.agregarMarcadorEsparcidor(pos);
-    });
+    const ajustado = this.ajustarAPoligonos();
+    if (!ajustado) {
+      // Sin límites (error de la API y sin caché) o contenedor aún sin tamaño: vista por defecto.
+      // Si es por el tamaño, el ResizeObserver reconstruye el mapa en cuanto lo tenga.
+      this.map.setView(this.CENTRO_DEFECTO, 16, { animate: false });
+    }
 
-    // Mesas: todo lo que depende de ellas va aquí dentro, cuando los datos ya llegaron
-    this.servicePosicionMesas.obtenerFeaturesMesas().subscribe({
-      next: mesas => {
-        if (!mesas?.length) return;
+    if (this.mesasActuales.length) {
+      this.dibujarMesas();
+      this.agregarDivisor();
+    }
 
-        // Mantener las coordenadas originales como un solo anillo.
-        if (!this.obtenerLimitesMesas(mesas)) return;
+    if (this.posicionEsparcidor) this.agregarMarcadorEsparcidor(this.posicionEsparcidor);
 
-        this.dibujarMesas();
-        this.agregarDivisor();
-        this.ajustarAPoligonos();
-      },
-      error: err => console.error('Error cargando mesas', err),
-    });
-
-    const el = this.map.getContainer();
-    this.resizeObserver = new ResizeObserver(() => {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = requestAnimationFrame(() => {
-        this.map.invalidateSize({ animate: false });
-        // En modo bloqueado siempre se reajusta; en modo libre solo si aún no se ajustó
-        this.resizeObserver = new ResizeObserver(() => {
-          cancelAnimationFrame(this.rafId);
-          this.rafId = requestAnimationFrame(() => {
-            this.map.invalidateSize({ animate: false });
-            this.ajustarAPoligonos();
-          });
-        });
-      });
-    });
-    this.resizeObserver.observe(el);
-    if (el.parentElement) this.resizeObserver.observe(el.parentElement);
-
+    // Se muestra si quedó ajustado, o si no hay límites con qué ajustar (vista por defecto)
+    const sinLimites = !this.poligonoInicial.length || !this.poligonoFinal.length;
+    this.vistaLista.set(ajustado || sinLimites);
     (window as any).map = this.map;
+  }
+
+  /** Reconstruye el mapa si el tamaño del contenedor cambió respecto del último ajuste */
+  private alCambiarTamano(contenedor: HTMLElement): void {
+    if (!this.map) return;
+    const w = contenedor.clientWidth;
+    const h = contenedor.clientHeight;
+    if (!w || !h) return;
+    if (w === this.tamanoAjuste.w && h === this.tamanoAjuste.h) return;
+
+    // En modo libre no se reajusta, para no deshacer el zoom/arrastre del usuario
+    if (this.MODO_AJUSTE) {
+      this.map.invalidateSize({ animate: false });
+      return;
+    }
+    this.construirMapa();
   }
 
   /**
@@ -187,7 +257,37 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
     this.poligonoInicial = vertices(mesaInicial);
     this.poligonoFinal = vertices(mesaFinal);
     this.mesasActuales = delShifting;
+    this.guardarLimites();
     return true;
+  }
+
+  /** Guarda los vértices de la mesa inicial y final para ajustar al instante en la próxima carga */
+  private guardarLimites(): void {
+    try {
+      localStorage.setItem(
+        this.CLAVE_CACHE,
+        JSON.stringify({ inicial: this.poligonoInicial, final: this.poligonoFinal })
+      );
+    } catch {
+      // localStorage no disponible (modo privado, cuota): se ignora
+    }
+  }
+
+  /** Carga los vértices guardados; devuelve true si hay datos válidos */
+  private leerLimitesGuardados(): boolean {
+    try {
+      const datos = JSON.parse(localStorage.getItem(this.CLAVE_CACHE) ?? 'null');
+      const valido = (p: unknown): p is [number, number][] =>
+        Array.isArray(p) && p.length >= 4 && p.every(v => Array.isArray(v) && v.length >= 2);
+
+      if (!valido(datos?.inicial) || !valido(datos?.final)) return false;
+
+      this.poligonoInicial = datos.inicial;
+      this.poligonoFinal = datos.final;
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Dibuja las mesas reales del shifting actual */
@@ -264,26 +364,32 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
   /**
    * Ajusta centro y zoom para que las mesas inicial y final (más MARGEN_M metros
    * por cada extremo) entren en el contenedor, respetando la rotación.
+   * Se llama una sola vez por mapa, recién creado (ver construirMapa).
+   * Devuelve false si aún no hay límites o el contenedor no tiene tamaño.
    */
-  private ajustarAPoligonos(): void {
-    if (!this.poligonoInicial.length || !this.poligonoFinal.length) return; // aún no hay datos
+  private ajustarAPoligonos(): boolean {
+    if (!this.poligonoInicial.length || !this.poligonoFinal.length) return false; // aún no hay datos
 
     const el = this.map.getContainer();
     const w = el.clientWidth;
     const h = el.clientHeight;
-    if (!w || !h) return; // el contenedor aún no tiene tamaño: el ResizeObserver reintenta
+    if (!w || !h) return false; // sin tamaño: el ResizeObserver reconstruye cuando lo tenga
 
-    this.map.invalidateSize({ animate: false });
-    this.map.setMinZoom(0);
-    this.map.setMaxZoom(25);
-
-    // 1) Medir los polígonos en píxeles de pantalla (rotación incluida) a un zoom de referencia
+    // 1) Medir los polígonos en píxeles (rotación incluida) a un zoom de referencia.
+    //    Se calcula sin mover el mapa, para hacer un único setView.
     const Z_REF = 16;
     const puntos = this.puntosAjuste;
     const centro0 = L.latLngBounds(puntos).getCenter();
-    this.map.setView(centro0, Z_REF, { animate: false });
 
-    const px = puntos.map(p => this.map.latLngToContainerPoint(p));
+    const angulo = (this.BEARING * Math.PI) / 180;
+    const cos = Math.cos(angulo);
+    const sin = Math.sin(angulo);
+
+    // Proyección a píxeles del mundo y rotación igual a la del panel rotado (CSS rotate, y hacia abajo)
+    const px = puntos.map(p => {
+      const { x, y } = this.map.project(p, Z_REF);
+      return L.point(x * cos - y * sin, x * sin + y * cos);
+    });
     const xs = px.map(p => p.x);
     const ys = px.map(p => p.y);
     const minX = Math.min(...xs);
@@ -307,12 +413,13 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
 
     const zoom = Z_REF + Math.log2(escala);
 
-    // 4) Centrar en la caja de los polígonos
-    const centro = this.map.containerPointToLatLng(
-      L.point((minX + maxX) / 2, (minY + maxY) / 2)
-    );
+    // 4) Centro de la caja rotada → deshacer la rotación → coordenadas geográficas
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const centro = this.map.unproject(L.point(cx * cos + cy * sin, -cx * sin + cy * cos), Z_REF);
+
     this.map.setView(centro, zoom, { animate: false });
-    this.vistaLista = true;
+    this.tamanoAjuste = { w, h };
 
     if (!this.MODO_AJUSTE) {
       this.map.setMinZoom(zoom);
@@ -322,6 +429,7 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
       this.map.setMinZoom(Math.min(14, zoom));
       this.map.setMaxZoom(22);
     }
+    return true;
   }
 
   /** Botón para mostrar/ocultar los polígonos (mesas y divisor) */
@@ -425,7 +533,7 @@ export class Georreferencia implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy() {
-    cancelAnimationFrame(this.rafId);
+    clearTimeout(this.temporizadorResize);
     this.resizeObserver?.disconnect();
     this.map?.remove();
   }
