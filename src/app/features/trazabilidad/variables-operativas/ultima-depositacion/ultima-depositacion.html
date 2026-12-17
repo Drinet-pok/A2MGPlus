@@ -71,7 +71,6 @@
                 <span><span class="sub-leyenda">EA:</span> Escurrimiento alto</span>
                 <span><span class="sub-leyenda">EM:</span> Escurrimiento medio</span>
                 <span><span class="sub-leyenda">EB:</span> Escurrimiento bajo</span>
-                <span><span class="sub-leyenda">EM-EA:</span> Escurrimiento medio a alto</span>
             </div>
 
         </div>
@@ -159,9 +158,10 @@
                 <table class="tabla-detalles">
                     <thead>
                         <tr>
-                            <th rowspan="2" class="ordenable" [attr.aria-sort]="ariaOrden('fecha')"
+                            <th rowspan="2" class="ordenable th-fecha" [attr.aria-sort]="ariaOrden('fecha')"
                                 (click)="ordenarPor('fecha')">
-                                Fecha <span class="orden">{{ indicador('fecha') }}</span></th>
+                                Fecha <span class="orden">{{ indicador('fecha') }}</span>
+                                <span class="formato-fecha">yy-mm-dd</span></th>
                             <th rowspan="2" class="ordenable" [attr.aria-sort]="ariaOrden('modulo')"
                                 (click)="ordenarPor('modulo')">
                                 Módulo <span class="orden">{{ indicador('modulo') }}</span></th>

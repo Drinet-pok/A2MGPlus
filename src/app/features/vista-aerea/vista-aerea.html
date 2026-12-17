@@ -1,11 +1,6 @@
 <div class="mapa-contenedor">
   <div class="selector">
-    <label for="ortofoto">Ortofoto</label>
-    <select id="ortofoto" [value]="ortofotoSeleccionada" (change)="cambiarOrtofoto($event)">
-      @for (o of ortofotos; track o.id) {
-        <option [value]="o.id">{{ o.nombre }}</option>
-      }
-    </select>
+    <app-selector-ortofotos (ortofotoCambiada)="cambiarOrtofoto($event)" />
   </div>
 
   <div class="info-url">

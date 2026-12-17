@@ -129,12 +129,20 @@
 // PANEL HERRAMIENTAS
 // ==========================================
 
+.contenedor-planeacion-herramientas {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
 .contenedor-herramientas {
     box-sizing: border-box;
 
     width: 240px;
     min-width: 240px;
-    height: 95%;
+    // Ocupa el espacio libre y se achica cuando aparece el panel de planeación
+    flex: 1 1 0;
+    min-height: 0;
 
     padding: 15px 12px;
 
@@ -149,7 +157,19 @@
     flex-direction: column;
     gap: 12px;
 
+    // El panel no hace scroll: lo hace solo .lista-herramientas,
+    // y los botones quedan debajo, siempre visibles
+    overflow: hidden;
+}
+
+.lista-herramientas {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
+
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
 }
 
 
@@ -167,6 +187,18 @@
         font-weight: 600;
 
         cursor: pointer;
+        user-select: none;
+    }
+
+    // display:flex de .herramientas-contenido anula el atributo hidden
+    [hidden] {
+        display: none !important;
+    }
+
+    .sin-opciones {
+        color: #999;
+        font-size: 12px;
+        font-style: italic;
     }
 }
 
@@ -208,10 +240,101 @@
         color: #999;
     }
 
+}
+
+
+// ==========================================
+// SLIDER DE DOS EXTREMOS (desde – hasta)
+// Dos input range superpuestos: solo los thumbs reciben el puntero.
+// --ini y --fin (0–1) marcan el tramo seleccionado en la pista.
+// ==========================================
+
+.rango-doble {
+    --thumb: 14px;
+    position: relative;
+    height: 20px;
+
+    .pista {
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: 4px;
+        transform: translateY(-50%);
+        border-radius: 2px;
+        background-color: #ddd;
+    }
+
+    .relleno {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        // el centro del thumb recorre de thumb/2 a (100% - thumb/2)
+        left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--ini));
+        right: calc(var(--thumb) / 2 + (100% - var(--thumb)) * (1 - var(--fin)));
+        border-radius: 2px;
+        background-color: #438985;
+    }
+
     input[type="range"] {
+        position: absolute;
+        inset: 0;
         width: 100%;
-        accent-color: #438985;
-        cursor: pointer;
+        height: 100%;
+        margin: 0;
+        background: none;
+        appearance: none;
+        -webkit-appearance: none;
+        pointer-events: none;
+
+        // el extremo izquierdo queda encima cuando llega al final, para poder sacarlo de ahí
+        &.encima {
+            z-index: 1;
+        }
+
+        &::-webkit-slider-runnable-track {
+            background: transparent;
+        }
+
+        &::-moz-range-track {
+            background: transparent;
+        }
+
+        &::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: var(--thumb);
+            height: var(--thumb);
+            border: 2px solid white;
+            border-radius: 50%;
+            background-color: #438985;
+            box-shadow: 0 0 0 1px #438985;
+            cursor: pointer;
+            pointer-events: auto;
+        }
+
+        &::-moz-range-thumb {
+            box-sizing: border-box;
+            width: var(--thumb);
+            height: var(--thumb);
+            border: 2px solid white;
+            border-radius: 50%;
+            background-color: #438985;
+            box-shadow: 0 0 0 1px #438985;
+            cursor: pointer;
+            pointer-events: auto;
+        }
+    }
+
+    &.deshabilitado {
+        opacity: 0.5;
+
+        input[type="range"]::-webkit-slider-thumb {
+            cursor: default;
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            cursor: default;
+        }
     }
 }
 
@@ -329,6 +452,50 @@
     }
 }
 
+.contenedor-planeacion {
+    box-sizing: border-box;
+
+    width: 240px;
+    min-width: 240px;
+    flex-shrink: 0;
+    margin-top: 12px;
+
+    padding: 12px;
+
+    background-color: white;
+    border: 1px solid #a5c0be;
+    border-radius: 12px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+
+    display: flex;
+    flex-direction: column;
+
+    h4 {
+        margin: 0;
+        color: #438985;
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    .herramientas-contenido {
+        padding: 8px 8px 0;
+
+        input[type="number"] {
+            width: 100%;
+            height: 27px;
+            box-sizing: border-box;
+            padding: 3px 8px;
+            border: 1px solid #ddd;
+            font-size: 12px;
+        }
+    }
+
+    button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+}
+
 
 // ==========================================
 // RESPONSIVE
@@ -355,6 +522,7 @@
     }
 
     .contenedor-herramientas,
+    .contenedor-planeacion,
     .btn-planeacion {
         width: 200px;
         min-width: 200px;

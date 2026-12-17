@@ -47,128 +47,174 @@
 
         <div class="contenedor-planeacion-herramientas">
             <div class="contenedor-herramientas">
-                <!-- FILTROS -->
-                <section class="grupo-herramientas">
+                <!-- OPCIONES: única parte con scroll -->
+                <div class="lista-herramientas">
+                    <!-- FILTROS -->
+                    <section class="grupo-herramientas">
 
-                    <h4>▼ Filtros</h4>
+                        <h4 (click)="alternarSeccion('filtros')" [attr.aria-expanded]="estaAbierta('filtros')">{{
+                            estaAbierta('filtros') ? '▼' : '▷' }} Filtros</h4>
 
-                    <div class="herramientas-contenido">
+                        <div [hidden]="!estaAbierta('filtros')" class="herramientas-contenido">
 
-                        <label>Muestreo</label>
+                            <label for="selectShifting">Muestreo</label>
 
-                        <input type="text" value="Shifting actual" disabled>
+                            <select id="selectShifting" (change)="cambiarShifting($event)">
+                                <option value="" [selected]="shiftingSeleccionado() === null">Todos los shiftings
+                                </option>
+                                @for (codigo of opcionesShifting(); track codigo; let primero = $first) {
+                                <option [value]="codigo" [selected]="codigo === shiftingSeleccionado()">
+                                    Shifting {{ codigo }}{{ primero ? ' (actual)' : '' }}
+                                </option>
+                                }
+                            </select>
 
-                        <label>Periodo</label>
+                            <label>Periodo</label>
 
-                        <div class="periodo">
-                            <input type="date" [value]="fechaDesde()" [max]="fechaHasta()"
-                                (change)="cambiarFecha('desde', $event)">
-                            <input type="date" [value]="fechaHasta()" [min]="fechaDesde()"
-                                (change)="cambiarFecha('hasta', $event)">
+                            <div class="periodo">
+                                <input type="date" aria-label="Desde" [value]="fechaDesde()" [min]="primeraFecha()"
+                                    [max]="fechaHasta()" (change)="cambiarFecha('desde', $event)">
+                                <input type="date" aria-label="Hasta" [value]="fechaHasta()" [min]="fechaDesde()"
+                                    [max]="ultimaFecha()" (change)="cambiarFecha('hasta', $event)">
+                            </div>
+
+                            <!-- Slider de dos extremos: cada uno recorre las fechas con registros -->
+                            <div class="rango-doble" [class.deshabilitado]="fechasDisponibles().length < 2"
+                                [style.--ini]="indiceDesde() / (fechasDisponibles().length - 1 || 1)"
+                                [style.--fin]="indiceHasta() / (fechasDisponibles().length - 1 || 1)">
+                                <div class="pista">
+                                    <div class="relleno"></div>
+                                </div>
+                                <input type="range" min="0" step="1" aria-label="Desde"
+                                    [max]="fechasDisponibles().length - 1" [value]="indiceDesde()"
+                                    [disabled]="fechasDisponibles().length < 2"
+                                    [class.encima]="indiceDesde() >= fechasDisponibles().length - 1"
+                                    (input)="cambiarSliderDesde($event)">
+                                <input type="range" min="0" step="1" aria-label="Hasta"
+                                    [max]="fechasDisponibles().length - 1" [value]="indiceHasta()"
+                                    [disabled]="fechasDisponibles().length < 2" (input)="cambiarSliderHasta($event)">
+                            </div>
+
+                            <label>Tipo</label>
+
+                            <select>
+                                <option>UGM</option>
+                                <option>Humedad</option>
+                                <option>Granulometría</option>
+                            </select>
+
                         </div>
 
+                    </section>
 
 
-                        <input type="range" min="0" step="1" [max]="fechasDisponibles().length - 1"
-                            [value]="posicionSlider()" (input)="cambiarSlider($event)">
+                    <!-- CAPAS -->
+                    <section class="grupo-herramientas">
+
+                        <h4 (click)="alternarSeccion('capas')" [attr.aria-expanded]="estaAbierta('capas')">{{
+                            estaAbierta('capas') ? '▼' : '▷' }} Capas</h4>
+
+                        <div [hidden]="!estaAbierta('capas')" class="herramientas-contenido opciones">
+
+                            <label>
+                                <input type="checkbox" [checked]="mesasVisibles()" (change)="alternarMesas()" />
+                                Mesas
+                            </label>
+
+                            <label>
+                                <input type="checkbox" [checked]="esparcidorVisible()" (change)="alternarEsparcidor()" />
+                                Posición actual
+                            </label>
+
+                            <label>
+                                <input type="checkbox" [checked]="depositacionesVisibles()"
+                                    (change)="alternarDepositaciones()" />
+                                Depositaciones
+                            </label>
+
+                        </div>
+
+                    </section>
 
 
+                    <!-- RIESGOS -->
+                    <section class="grupo-herramientas">
 
-                        <label>Tipo</label>
+                        <h4 (click)="alternarSeccion('riesgos')" [attr.aria-expanded]="estaAbierta('riesgos')">{{
+                            estaAbierta('riesgos') ? '▼' : '▷' }} Riesgos</h4>
 
-                        <select>
-                            <option>UGM</option>
-                            <option>Humedad</option>
-                            <option>Granulometría</option>
-                        </select>
+                        <div [hidden]="!estaAbierta('riesgos')" class="herramientas-contenido opciones">
 
-                    </div>
+                            <label>
+                                <input type="checkbox" [checked]="areasCriticas()" (change)="alternarAreasCriticas()">
+                                Áreas críticas
+                            </label>
 
-                </section>
+                            <label>
+                                <input type="checkbox">
+                                Grietas
+                            </label>
 
+                            <label>
+                                <input type="checkbox">
+                                Eventos
+                            </label>
 
-                <!-- RIESGOS -->
-                <section class="grupo-herramientas">
+                        </div>
 
-                    <h4>▼ Riesgos</h4>
-
-                    <div class="herramientas-contenido opciones">
-
-                        <label>
-                            <input type="checkbox">
-                            Áreas críticas
-                        </label>
-
-                        <label>
-                            <input type="checkbox">
-                            Grietas
-                        </label>
-
-                        <label>
-                            <input type="checkbox">
-                            Eventos
-                        </label>
-
-                    </div>
-
-                </section>
+                    </section>
 
 
-                <!-- ORTOFOTOS -->
-                <section class="grupo-herramientas">
+                    <!-- ORTOFOTOS -->
+                    <section class="grupo-herramientas">
 
-                    <h4>▼ Ortofotos</h4>
+                        <h4 (click)="alternarSeccion('ortofotos')" [attr.aria-expanded]="estaAbierta('ortofotos')">{{
+                            estaAbierta('ortofotos') ? '▼' : '▷' }} Ortofotos</h4>
 
-                    <div class="herramientas-contenido">
+                        <div [hidden]="!estaAbierta('ortofotos')" class="herramientas-contenido">
 
-                        <label for="selectOrtofoto">Ortofoto</label>
+                            <app-selector-ortofotos [deshabilitado]="!ortofotoVisible()"
+                                (ortofotoCambiada)="cambiarOrtofoto($event)" />
 
-                        <select id="selectOrtofoto" [disabled]="!ortofotoVisible()" (change)="cambiarOrtofoto($event)">
-                            @for (o of ortofotos; track o.id) {
-                            <option [value]="o.id" [selected]="o.id === ortofotoSeleccionada">
-                                {{ o.nombre }}
-                            </option>
-                            }
-                        </select>
+                            <label class="opciones">
+                                <input type="checkbox" [checked]="ortofotoVisible()" (change)="alternarOrtofoto()" />
+                                Mostrar ortofoto
+                            </label>
 
-                        <label class="opciones">
-                            <input type="checkbox" [checked]="ortofotoVisible()" (change)="alternarOrtofoto()" />
-                            Mostrar ortofoto
-                        </label>
+                        </div>
 
-                        <label class="opciones">
-                            <input type="checkbox" [checked]="mesasVisibles()" (change)="alternarMesas()" />
-                            Mesas
-                        </label>
-
-                        <label class="opciones">
-                            <input type="checkbox" [checked]="depositacionesVisibles()"
-                                (change)="alternarDepositaciones()" />
-                            Depositaciones
-                        </label>
-
-                    </div>
-
-                </section>
+                    </section>
 
 
-                <!-- TOPOGRAFÍAS -->
-                <section class="grupo-herramientas">
+                    <!-- TOPOGRAFÍAS -->
+                    <section class="grupo-herramientas">
 
-                    <h4>▷ Topografías</h4>
+                        <h4 (click)="alternarSeccion('topografias')" [attr.aria-expanded]="estaAbierta('topografias')">
+                            {{ estaAbierta('topografias') ? '▼' : '▷' }} Topografías</h4>
 
-                </section>
+                        <div [hidden]="!estaAbierta('topografias')" class="herramientas-contenido">
+                            <span class="sin-opciones">Sin opciones disponibles</span>
+                        </div>
 
-
-                <!-- OTROS -->
-                <section class="grupo-herramientas">
-
-                    <h4>▷ Otros</h4>
-
-                </section>
+                    </section>
 
 
-                <!-- ACCIONES -->
+                    <!-- OTROS -->
+                    <section class="grupo-herramientas">
+
+                        <h4 (click)="alternarSeccion('otros')" [attr.aria-expanded]="estaAbierta('otros')">{{
+                            estaAbierta('otros') ? '▼' : '▷' }} Otros</h4>
+
+                        <div [hidden]="!estaAbierta('otros')" class="herramientas-contenido">
+                            <span class="sin-opciones">Sin opciones disponibles</span>
+                        </div>
+
+                    </section>
+
+
+                </div>
+
+                <!-- ACCIONES: fuera del scroll, siempre visibles -->
                 <div class="acciones-herramientas">
 
                     <button class="btn-cancelar">
@@ -182,9 +228,49 @@
                 </div>
             </div>
 
-            <button class="btn-planeacion">
+            @if (!planeacionAbierta()) {
+            <button class="btn-planeacion" (click)="abrirPlaneacion()">
                 Planeacion Shifting
             </button>
+            } @else {
+            <div class="contenedor-planeacion">
+
+                <h4>Planeación de shifting</h4>
+
+                <div class="herramientas-contenido">
+
+                    <label for="direccionPlaneacion">Dirección</label>
+                    <select id="direccionPlaneacion" (change)="cambiarDireccionPlaneacion($event)">
+                        <option value="barranco" [selected]="direccionPlaneacion() === 'barranco'">Barranco</option>
+                        <option value="cordillera" [selected]="direccionPlaneacion() === 'cordillera'">Cordillera
+                        </option>
+                    </select>
+
+                    <label for="distanciaPlaneacion">Distancia (m)</label>
+                    <input id="distanciaPlaneacion" type="number" min="0" step="1" placeholder="Ej: 100"
+                        [value]="distanciaPlaneacion() ?? ''" (input)="cambiarDistanciaPlaneacion($event)">
+
+                    <label for="agrupacionPlaneacion">Mostrar mesas</label>
+                    <select id="agrupacionPlaneacion" (change)="cambiarAgrupacionPlaneacion($event)">
+                        @for (n of opcionesAgrupacion; track n) {
+                        <option [value]="n" [selected]="n === agrupacionPlaneacion()">De a {{ n }}</option>
+                        }
+                    </select>
+
+                </div>
+
+                <div class="acciones-herramientas">
+                    <button class="btn-cancelar" (click)="cancelarPlaneacion()">
+                        Cancelar
+                    </button>
+                    <button class="btn-filtrar" [disabled]="!distanciaPlaneacion() || distanciaPlaneacion()! <= 0"
+                        (click)="aplicarPlaneacion()">
+                        Aplicar
+                    </button>
+                </div>
+
+            </div>
+            }
         </div>
 
 

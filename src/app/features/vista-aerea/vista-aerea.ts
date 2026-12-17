@@ -1,12 +1,12 @@
-import {AfterViewInit,Component,ElementRef,OnDestroy,ViewChild,signal,} from '@angular/core';
+import { AfterViewInit, Component, ElementRef, inject, OnDestroy, ViewChild, signal } from '@angular/core';
 import * as L from 'leaflet';
-import { environment } from '../../../environments/environment';
-
-interface Ortofoto {id: number;nombre: string;}
+import { InfoOrtofotosService } from '../../core/services/info-ortofotos';
+import { InfoOrtofoto } from '../../shared/components/models/info-ortofotos.model';
+import { SelectorOrtofotos } from '../../shared/components/selector-ortofotos/selector-ortofotos';
 
 @Component({
   selector: 'app-vista-aerea',
-  imports: [],
+  imports: [SelectorOrtofotos],
   templateUrl: './vista-aerea.html',
   styleUrl: './vista-aerea.scss',
 })
@@ -16,28 +16,16 @@ export class VistaAerea implements AfterViewInit, OnDestroy {
   private map!: L.Map;
   private capaOrtofoto?: L.TileLayer;
   private resizeObserver?: ResizeObserver;
+  private infoOrtofotosService = inject(InfoOrtofotosService);
 
-  /** La URL final es {base}/{id}/tiles/{z}/{x}/{y}.png */
-  private readonly URL_ORTOFOTOS = environment.ortofotos;
-
-  private readonly BOUNDS = L.latLngBounds([-22.594, -69.886], [-22.549, -69.838]);
-
-  readonly ortofotos: Ortofoto[] = Array.from({ length: 30 }, (_, i) => ({
-    id: i + 1,
-    nombre: `Ortofoto ${i + 1}`,
-  }));
-
-  ortofotoSeleccionada = 2;
+  /** Ortofoto elegida en el selector antes de que exista el mapa; se carga en ngAfterViewInit. */
+  private ortofotoPendiente?: InfoOrtofoto;
 
   // Datos para mostrar en pantalla
   readonly urlPlantilla = signal('');
   readonly ultimaTesela = signal('(aún no se pide ninguna)');
   readonly teselasOk = signal(0);
   readonly teselasError = signal(0);
-
-  private urlOrtofoto(id: number): string {
-    return `${this.URL_ORTOFOTOS}/${id}/tiles/{z}/{x}/{y}.png`;
-  }
 
   ngAfterViewInit() {
     this.map = L.map(this.mapaEl.nativeElement).setView(
@@ -51,7 +39,10 @@ export class VistaAerea implements AfterViewInit, OnDestroy {
       maxZoom: 22,
     }).addTo(this.map);
 
-    this.cargarOrtofoto(this.ortofotoSeleccionada);
+    if (this.ortofotoPendiente) {
+      this.cargarOrtofoto(this.ortofotoPendiente);
+      this.ortofotoPendiente = undefined;
+    }
 
     this.resizeObserver = new ResizeObserver(() => this.map.invalidateSize({ animate: false }));
     this.resizeObserver.observe(this.mapaEl.nativeElement);
@@ -60,12 +51,12 @@ export class VistaAerea implements AfterViewInit, OnDestroy {
     (window as any).map = this.map;
   }
 
-  private cargarOrtofoto(id: number): void {
+  private cargarOrtofoto(ortofoto: InfoOrtofoto): void {
     if (this.capaOrtofoto) {
       this.map.removeLayer(this.capaOrtofoto);
     }
 
-    const url = this.urlOrtofoto(id);
+    const url = this.infoOrtofotosService.urlTiles(ortofoto.gid);
     this.urlPlantilla.set(url);
     this.ultimaTesela.set('(esperando teselas...)');
     this.teselasOk.set(0);
@@ -74,8 +65,8 @@ export class VistaAerea implements AfterViewInit, OnDestroy {
     this.capaOrtofoto = L.tileLayer(url, {
       minZoom: 14,
       maxZoom: 22,
-      maxNativeZoom: 20,
-      bounds: this.BOUNDS,
+      maxNativeZoom: ortofoto.max_zoom,
+      bounds: L.latLngBounds(ortofoto.bounds),
     });
 
     // URL real de cada tesela que se pide
@@ -89,10 +80,14 @@ export class VistaAerea implements AfterViewInit, OnDestroy {
     this.capaOrtofoto.addTo(this.map);
   }
 
-  cambiarOrtofoto(event: Event): void {
-    const id = Number((event.target as HTMLSelectElement).value);
-    this.ortofotoSeleccionada = id;
-    this.cargarOrtofoto(id);
+  /** La emite SelectorOrtofotos al cargar el listado y cada vez que se elige otra ortofoto. */
+  cambiarOrtofoto(ortofoto: InfoOrtofoto): void {
+    if (!this.map) {
+      // Con el listado ya en caché el selector emite antes de que se cree el mapa.
+      this.ortofotoPendiente = ortofoto;
+      return;
+    }
+    this.cargarOrtofoto(ortofoto);
   }
 
   ngOnDestroy() {

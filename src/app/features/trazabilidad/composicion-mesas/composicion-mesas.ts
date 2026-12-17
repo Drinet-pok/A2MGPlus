@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, DestroyRef, ElementRef, inject, OnDestroy, signal, ViewChild, } from '@angular/core';
+import { AfterViewInit, Component, computed, DestroyRef, ElementRef, inject, OnDestroy, signal, ViewChild, } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin } from 'rxjs';
 import L from 'leaflet';
@@ -7,20 +7,21 @@ import 'leaflet-rotate';
 import { InfoDiaria } from '../../../shared/components/info-diaria/info-diaria';
 import { PosicionMesasService } from '../../../core/services/posicion-mesas';
 import { UltimaDepositacionService } from '../variables-operativas/ultima-depositacion/services/ultima-depositacion';
+import { ShiftingsService } from '../../../core/services/shiftings';
 import { FeaturePosicionMesas } from '../../../shared/components/models/posicion-mesas.model';
 import { RegistroDepositacion } from '../../../shared/components/models/registro-depositacion.model';
-import { environment } from '../../../../environments/environment';
+import { Shifting } from '../../../shared/components/models/shiftings.model';
+import { InfoOrtofoto } from '../../../shared/components/models/info-ortofotos.model';
+import { InfoOrtofotosService } from '../../../core/services/info-ortofotos';
+import { UltimaPosicionEsparcidorService } from '../../../core/services/ultima-posicion-esparcidor';
+import { FeaturePosicionEsparcidor } from '../../../shared/components/models/ultima-posicion-esparcidor.model';
+import { SelectorOrtofotos } from '../../../shared/components/selector-ortofotos/selector-ortofotos';
 
 // ─────────────────────────────────────────────
 // Tipos
 // ─────────────────────────────────────────────
 
 type Lado = 'barranco' | 'cordillera';
-
-interface Ortofoto {
-  id: number;
-  nombre: string;
-}
 
 interface Depositacion {
   id: number;
@@ -32,10 +33,33 @@ interface Depositacion {
   color: string;
   ugmMayor: string;
   valorUgmMayor: number;
+  /** Proporción de UGM 24 (0–1), usada para el criterio de área crítica. */
+  ugm24: number;
   fecha: string;
 }
 
 type Punto = { x: number; y: number };
+
+type SeccionHerramientas =
+  | 'filtros'
+  | 'capas'
+  | 'riesgos'
+  | 'ortofotos'
+  | 'topografias'
+  | 'otros';
+
+/**
+ * Período de operación de un shifting: desde su fecha_inicio hasta la fecha_inicio del
+ * siguiente (excluida). El último queda abierto (fin = null).
+ */
+interface PeriodoShifting {
+  codigo: number;
+  inicio: string; // 'yyyy-MM-dd'
+  fin: string | null;
+}
+
+/** Fecha 'yyyy-MM-dd' de un registro o shifting (la API la envía con hora y zona). */
+const soloFecha = (valor: unknown): string => String(valor ?? '').slice(0, 10);
 
 // ─────────────────────────────────────────────
 // Constantes
@@ -63,6 +87,10 @@ const FACTOR_ANCHO = 1.3;
 
 const COLOR_SIN_UGM = '#d1d1d1';
 
+/** Una depositación es crítica si su UGM 24 supera este valor (0.2 = 20 %). */
+const UMBRAL_CRITICO_UGM24 = 0.2;
+const COLOR_BORDE_CRITICO = '#d50000';
+
 const UGM_COLORES = [
   { tipo: '10', campo: 'ugm_10', color: '#e77d78' },
   { tipo: '20', campo: 'ugm_20', color: '#f1d05d' },
@@ -74,11 +102,17 @@ const UGM_COLORES = [
 
 const METROS_POR_GRADO_LAT = 111320;
 
+/** Rotación del mapa en grados (leaflet-rotate). */
+const BEARING_MAPA = 43;
+
+/** Opciones de "Mostrar mesas" en la planeación de shifting. */
+const OPCIONES_AGRUPACION = [1, 10] as const;
+
 // ─────────────────────────────────────────────
 
 @Component({
   selector: 'app-composicion-mesas',
-  imports: [InfoDiaria],
+  imports: [InfoDiaria, SelectorOrtofotos],
   templateUrl: './composicion-mesas.html',
   styleUrl: './composicion-mesas.scss',
 })
@@ -90,24 +124,16 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
   // Dependencias
   private posicionMesasService = inject(PosicionMesasService);
   private depositacionService = inject(UltimaDepositacionService);
+  private shiftingsService = inject(ShiftingsService);
+  private infoOrtofotosService = inject(InfoOrtofotosService);
+  private esparcidorService = inject(UltimaPosicionEsparcidorService);
   private destroyRef = inject(DestroyRef);
-
-  // Configuración fija
-  private readonly URL_ORTOFOTOS = environment.ortofotos;
-
-  private readonly BOUNDS = L.latLngBounds(
-    [-22.594, -69.886],
-    [-22.549, -69.838]
-  );
-
-  readonly ortofotos: Ortofoto[] = Array.from({ length: 30 }, (_, i) => ({
-    id: i + 1,
-    nombre: `Ortofoto ${i + 1}`,
-  }));
 
   // Estado para el template
   expandido = signal(true);
-  ortofotoSeleccionada = 1;
+
+  /** Ortofoto elegida en el selector antes de que exista el mapa; se carga en ngAfterViewInit. */
+  private ortofotoPendiente?: InfoOrtofoto;
 
   readonly urlPlantilla = signal('');
   readonly ultimaTesela = signal('(aún no se pide ninguna)');
@@ -116,18 +142,89 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
   readonly ortofotoVisible = signal(true);
 
   readonly mesasVisibles = signal(true);
+  /** Ícono del esparcidor en su última posición ("Posición actual"). */
+  readonly esparcidorVisible = signal(true);
   readonly depositacionesVisibles = signal(true);
+  readonly areasCriticas = signal(false);
 
-  private registros: RegistroDepositacion[] = [];
-  readonly fechaDesde = signal('');   // ← agregar
-  readonly fechaHasta = signal('');   // ← agregar
+  /** Secciones desplegadas del panel de herramientas. */
+  readonly seccionesAbiertas = signal(
+    new Set<SeccionHerramientas>(['filtros', 'capas', 'riesgos', 'ortofotos'])
+  );
 
-  readonly fechasDisponibles = signal<string[]>([]);   // únicas y ordenadas
-  readonly posicionSlider = signal(0);
+  // Planeación de shifting
+  readonly opcionesAgrupacion = OPCIONES_AGRUPACION;
+  readonly planeacionAbierta = signal(false);
+  readonly direccionPlaneacion = signal<Lado>('barranco');
+  readonly distanciaPlaneacion = signal<number | null>(null);
+  readonly agrupacionPlaneacion = signal<number>(OPCIONES_AGRUPACION[0]);
+  private capaPlaneacion?: L.GeoJSON;
+
+  // Filtro por shifting y fechas
+  private readonly registros = signal<RegistroDepositacion[]>([]);
+  private readonly shiftings = signal<Shifting[]>([]);
+
+  /** Código del shifting elegido en "Muestreo"; null = todos los shiftings. */
+  readonly shiftingSeleccionado = signal<number | null>(null);
+
+  readonly fechaDesde = signal('');
+  readonly fechaHasta = signal('');
+
+  /** Períodos de cada shifting, ordenados por fecha de inicio. */
+  private readonly periodosShifting = computed<PeriodoShifting[]>(() => {
+    const ordenados = [...this.shiftings()].sort((a, b) =>
+      soloFecha(a.fecha_inicio).localeCompare(soloFecha(b.fecha_inicio))
+    );
+    return ordenados.map((s, i) => ({
+      codigo: s.codigo,
+      inicio: soloFecha(s.fecha_inicio),
+      fin: i < ordenados.length - 1 ? soloFecha(ordenados[i + 1].fecha_inicio) : null,
+    }));
+  });
+
+  /** Opciones del select de shifting: el más reciente primero. */
+  readonly opcionesShifting = computed(() =>
+    [...this.periodosShifting()].map(p => p.codigo).sort((a, b) => b - a)
+  );
+
+  /** Registros del shifting elegido (todos si no hay uno elegido). */
+  private readonly registrosDelShifting = computed(() => {
+    const codigo = this.shiftingSeleccionado();
+    const periodo = this.periodosShifting().find(p => p.codigo === codigo);
+    if (!periodo) return this.registros();
+
+    return this.registros().filter(r => {
+      const fecha = soloFecha(r.fecha);
+      return fecha >= periodo.inicio && (periodo.fin === null || fecha < periodo.fin);
+    });
+  });
+
+  /** Fechas con registros en el shifting elegido: únicas y ordenadas. Son los pasos del slider. */
+  readonly fechasDisponibles = computed(() =>
+    [...new Set(this.registrosDelShifting().map(r => soloFecha(r.fecha)).filter(Boolean))].sort()
+  );
+
+  readonly primeraFecha = computed(() => this.fechasDisponibles()[0] ?? '');
+  readonly ultimaFecha = computed(() => this.fechasDisponibles().at(-1) ?? '');
+
+  /** Posición del extremo izquierdo del slider: primera fecha disponible >= fechaDesde. */
+  readonly indiceDesde = computed(() => {
+    const fechas = this.fechasDisponibles();
+    const i = fechas.findIndex(f => f >= this.fechaDesde());
+    return i < 0 ? Math.max(0, fechas.length - 1) : i;
+  });
+
+  /** Posición del extremo derecho del slider: última fecha disponible <= fechaHasta. */
+  readonly indiceHasta = computed(() => {
+    const hasta = this.fechaHasta();
+    const fechas = this.fechasDisponibles();
+    return Math.max(0, fechas.filter(f => f <= hasta).length - 1);
+  });
 
   // Mapa y capas
   private map!: L.Map;
   private capaOrtofoto?: L.TileLayer;
+  private marcadorEsparcidor?: L.Marker;
   private capaMesas?: L.GeoJSON;
   private capaTrapecios = L.layerGroup();
 
@@ -141,7 +238,7 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
   ngAfterViewInit(): void {
     this.map = L.map(this.mapaEl.nativeElement, {
       rotate: true,
-      bearing: 43,
+      bearing: BEARING_MAPA,
       rotateControl: { closeOnZeroBearing: false },
       zoomDelta: 0.25,
       zoomSnap: 0.25,
@@ -160,8 +257,12 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
 
     this.capaTrapecios.addTo(this.map);
 
-    this.cargarOrtofoto(this.ortofotoSeleccionada);
+    if (this.ortofotoPendiente) {
+      this.cargarOrtofoto(this.ortofotoPendiente);
+      this.ortofotoPendiente = undefined;
+    }
     this.cargarDatos();
+    this.cargarEsparcidor();
   }
 
   ngOnDestroy(): void {
@@ -176,22 +277,26 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
     this.expandido.update(v => !v);
   }
 
-  cambiarOrtofoto(event: Event): void {
-    const id = Number((event.target as HTMLSelectElement).value);
-    this.ortofotoSeleccionada = id;
-    this.cargarOrtofoto(id);
+  /** La emite SelectorOrtofotos al cargar el listado y cada vez que se elige otra ortofoto. */
+  cambiarOrtofoto(ortofoto: InfoOrtofoto): void {
+    if (!this.map) {
+      // Con el listado ya en caché el selector emite antes de que se cree el mapa.
+      this.ortofotoPendiente = ortofoto;
+      return;
+    }
+    this.cargarOrtofoto(ortofoto);
   }
 
   // ═══════════════════════════════════════════
   // ORTOFOTOS
   // ═══════════════════════════════════════════
 
-  private cargarOrtofoto(id: number): void {
+  private cargarOrtofoto(ortofoto: InfoOrtofoto): void {
     if (this.capaOrtofoto) {
       this.map.removeLayer(this.capaOrtofoto);
     }
 
-    const url = `${this.URL_ORTOFOTOS}/${id}/tiles/{z}/{x}/{y}.png`;
+    const url = this.infoOrtofotosService.urlTiles(ortofoto.gid);
 
     this.urlPlantilla.set(url);
     this.ultimaTesela.set('(esperando teselas...)');
@@ -201,8 +306,8 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
     this.capaOrtofoto = L.tileLayer(url, {
       minZoom: 14,
       maxZoom: 22,
-      maxNativeZoom: 20,
-      bounds: this.BOUNDS,
+      maxNativeZoom: ortofoto.max_zoom,
+      bounds: L.latLngBounds(ortofoto.bounds),
       zIndex: 10,
     });
 
@@ -250,6 +355,19 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
     }
   }
 
+  alternarEsparcidor(): void {
+    const visible = !this.esparcidorVisible();
+    this.esparcidorVisible.set(visible);
+
+    if (!this.marcadorEsparcidor) return;
+
+    if (visible) {
+      this.marcadorEsparcidor.addTo(this.map);
+    } else {
+      this.map.removeLayer(this.marcadorEsparcidor);
+    }
+  }
+
   alternarDepositaciones(): void {
     const visible = !this.depositacionesVisibles();
     this.depositacionesVisibles.set(visible);
@@ -261,11 +379,163 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
     }
   }
 
+  // ═══════════════════════════════════════════
+  // PLANEACIÓN DE SHIFTING
+  // ═══════════════════════════════════════════
+
+  /** Resalta con borde rojo las depositaciones con UGM 24 > 20 %. */
+  alternarAreasCriticas(): void {
+    this.areasCriticas.update(v => !v);
+    this.redibujarTrapecios();
+  }
+
+  // ═══════════════════════════════════════════
+  // SECCIONES DESPLEGABLES DE HERRAMIENTAS
+  // ═══════════════════════════════════════════
+
+  estaAbierta(seccion: SeccionHerramientas): boolean {
+    return this.seccionesAbiertas().has(seccion);
+  }
+
+  alternarSeccion(seccion: SeccionHerramientas): void {
+    this.seccionesAbiertas.update(actuales => {
+      const nuevas = new Set(actuales);
+      if (nuevas.has(seccion)) {
+        nuevas.delete(seccion);
+      } else {
+        nuevas.add(seccion);
+      }
+      return nuevas;
+    });
+  }
+
+  abrirPlaneacion(): void {
+    this.planeacionAbierta.set(true);
+  }
+
+  cambiarDireccionPlaneacion(event: Event): void {
+    this.direccionPlaneacion.set((event.target as HTMLSelectElement).value as Lado);
+  }
+
+  cambiarDistanciaPlaneacion(event: Event): void {
+    const valor = (event.target as HTMLInputElement).value;
+    this.distanciaPlaneacion.set(valor === '' ? null : Number(valor));
+  }
+
+  cambiarAgrupacionPlaneacion(event: Event): void {
+    this.agrupacionPlaneacion.set(Number((event.target as HTMLSelectElement).value));
+  }
+
+  /** Cierra el panel, borra la proyección y deja el formulario como al inicio. */
+  cancelarPlaneacion(): void {
+    this.quitarCapaPlaneacion();
+    this.planeacionAbierta.set(false);
+    this.direccionPlaneacion.set('barranco');
+    this.distanciaPlaneacion.set(null);
+    this.agrupacionPlaneacion.set(OPCIONES_AGRUPACION[0]);
+  }
+
+  /** Dibuja las mesas actuales desplazadas según la dirección y distancia elegidas. */
+  aplicarPlaneacion(): void {
+    const distancia = this.distanciaPlaneacion();
+    if (distancia === null || !Number.isFinite(distancia) || distancia <= 0) return;
+    if (!this.mesasPorId.size) return;
+
+    const { dLat, dLng } = this.calcularDesplazamiento(this.direccionPlaneacion(), distancia);
+
+    const desplazadas: FeaturePosicionMesas[] = [...this.mesasPorId.values()].map(f => ({
+      ...f,
+      geometry: {
+        ...f.geometry,
+        coordinates: f.geometry.coordinates.map(([lng, lat]) => [lng + dLng, lat + dLat]),
+      },
+    }));
+
+    this.quitarCapaPlaneacion();
+
+    this.capaPlaneacion = L.geoJSON(
+      this.construirGeoJsonMesas(desplazadas, this.agrupacionPlaneacion()),
+      {
+        style: () => ({
+          color: '#e65100',
+          weight: 2,
+          dashArray: '6 4',
+          fillColor: '#ff9800',
+          fillOpacity: 0.3,
+          // Sin popup ni clics: deja pasar los clics a los polígonos de abajo
+          interactive: false,
+        }),
+      }
+    ).addTo(this.map);
+  }
+
+  private quitarCapaPlaneacion(): void {
+    this.capaPlaneacion?.remove();
+    this.capaPlaneacion = undefined;
+  }
+
+  /**
+   * Desplazamiento en grados para mover `distancia` metros hacia arriba (barranco) o
+   * hacia abajo (cordillera) de la pantalla. Con el mapa rotado `bearing` grados en
+   * sentido horario, "arriba" corresponde al azimut geográfico -bearing.
+   */
+  private calcularDesplazamiento(lado: Lado, distancia: number): { dLat: number; dLng: number } {
+    const bearing: number = (this.map as any).getBearing?.() ?? BEARING_MAPA;
+    const azimut = ((lado === 'barranco' ? -bearing : 180 - bearing) * Math.PI) / 180;
+
+    const norte = distancia * Math.cos(azimut);
+    const este = distancia * Math.sin(azimut);
+
+    const lat0 = this.map.getCenter().lat;
+    const mLng = METROS_POR_GRADO_LAT * Math.cos((lat0 * Math.PI) / 180);
+
+    return { dLat: norte / METROS_POR_GRADO_LAT, dLng: este / mLng };
+  }
+
 
 
   // ═══════════════════════════════════════════
   // CARGA DE DATOS (mesas + depositaciones)
   // ═══════════════════════════════════════════
+
+  // ═══════════════════════════════════════════
+  // ESPARCIDOR (posición actual)
+  // ═══════════════════════════════════════════
+
+  private cargarEsparcidor(): void {
+    this.esparcidorService
+      .obtenerUltimaPosicion()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: pos => {
+          if (pos) this.dibujarEsparcidor(pos);
+        },
+        error: err => console.error('[ESPARCIDOR] Error al cargar la posición:', err),
+      });
+  }
+
+  private dibujarEsparcidor(feature: FeaturePosicionEsparcidor): void {
+    const [longitud, latitud] = feature.geometry.coordinates;
+    const { mesa_codigo, fecha, shifting } = feature.properties;
+
+    const icono = L.icon({
+      iconUrl: 'esparcidor.svg',
+      iconSize: [60, 60],
+      iconAnchor: [20, 50],
+      popupAnchor: [0, -20],
+    });
+
+    this.marcadorEsparcidor?.remove();
+    this.marcadorEsparcidor = L.marker([latitud, longitud], { icon: icono }).bindPopup(`
+      <strong>Mesa ${mesa_codigo}</strong><br>
+      Shifting: ${shifting}<br>
+      Fecha: ${new Date(fecha).toLocaleString('es-CL')}
+    `);
+
+    if (this.esparcidorVisible()) {
+      this.marcadorEsparcidor.addTo(this.map);
+    }
+  }
 
   private cargarDatos(): void {
     forkJoin({
@@ -288,16 +558,24 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
           );
 
           this.dibujarMesas(mesasUltimo);
-          this.registros = registros;
-          const fechas = [...new Set(
-            registros.map(r => String((r as any).fecha ?? '').slice(0, 10)).filter(Boolean)
-          )].sort();
-
-          this.fechasDisponibles.set(fechas);
-          this.posicionSlider.set(Math.max(0, fechas.length - 1));
+          this.registros.set(registros);
+          this.reiniciarFechas();
           this.redibujarTrapecios();
         },
         error: err => console.error('[MAPA] Error al cargar datos:', err),
+      });
+
+    // Aparte del forkJoin: si falla, el mapa igual carga y el filtro queda en "Todos"
+    this.shiftingsService
+      .obtenerShiftings()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: shiftings => {
+          this.shiftings.set(shiftings);
+          // Por defecto, el shifting actual (el de código más alto)
+          this.aplicarShifting(this.opcionesShifting()[0] ?? null);
+        },
+        error: err => console.error('[SHIFTINGS] Error al cargar shiftings:', err),
       });
   }
 
@@ -336,6 +614,7 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
         color: ugm.color,
         ugmMayor: ugm.tipo,
         valorUgmMayor: ugm.valor,
+        ugm24: Number(registro.ugm_24 ?? 0),
         fecha: String(registro.fecha ?? '').slice(0, 10),   // ← nuevo
       });
     }
@@ -439,9 +718,12 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
     }
   }
 
-  /** Mesas individuales (MESAS_POR_SECCION = 1) o secciones de N mesas. */
-  private construirGeoJsonMesas(mesas: FeaturePosicionMesas[]): any {
-    const cantidad = Math.max(1, Math.floor(MESAS_POR_SECCION));
+  /** Mesas individuales (mesasPorSeccion = 1) o secciones de N mesas. */
+  private construirGeoJsonMesas(
+    mesas: FeaturePosicionMesas[],
+    mesasPorSeccion: number = MESAS_POR_SECCION
+  ): any {
+    const cantidad = Math.max(1, Math.floor(mesasPorSeccion));
 
     const ordenadas = [...mesas].sort(
       (a, b) => Number(a.properties.codigo) - Number(b.properties.codigo)
@@ -537,38 +819,88 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
     return contorno;
   }
 
+  // ═══════════════════════════════════════════
+  // FILTRO: shifting, fechas y slider
+  // ═══════════════════════════════════════════
+
+  cambiarShifting(event: Event): void {
+    const valor = (event.target as HTMLSelectElement).value;
+    this.aplicarShifting(valor === '' ? null : Number(valor));
+  }
+
+  /** Elige un shifting y abre el período a todas sus fechas. */
+  private aplicarShifting(codigo: number | null): void {
+    this.shiftingSeleccionado.set(codigo);
+    this.reiniciarFechas();
+    this.redibujarTrapecios();
+  }
+
+  /** Lleva desde/hasta a la primera y la última fecha disponibles (slider completo). */
+  private reiniciarFechas(): void {
+    this.fechaDesde.set(this.primeraFecha());
+    this.fechaHasta.set(this.ultimaFecha());
+  }
+
+  /**
+   * Fecha escrita o elegida en el calendario. Se limita a las fechas del shifting y a no
+   * cruzar el otro extremo; el slider se mueve solo, porque sus índices se derivan de las fechas.
+   */
   cambiarFecha(campo: 'desde' | 'hasta', event: Event): void {
-    const valor = (event.target as HTMLInputElement).value;
+    const input = event.target as HTMLInputElement;
+    if (!this.fechasDisponibles().length) return;
+
+    const primera = this.primeraFecha();
+    const ultima = this.ultimaFecha();
+    let valor = input.value;
 
     if (campo === 'desde') {
+      valor = valor || primera; // vaciar el campo = sin límite inferior
+      valor = valor < primera ? primera : valor;
+      valor = valor > this.fechaHasta() ? this.fechaHasta() : valor;
       this.fechaDesde.set(valor);
     } else {
+      valor = valor || ultima;
+      valor = valor > ultima ? ultima : valor;
+      valor = valor < this.fechaDesde() ? this.fechaDesde() : valor;
       this.fechaHasta.set(valor);
-
-      // mover el deslizador a la última fecha disponible <= valor
-      const fechas = this.fechasDisponibles();
-      const idx = valor ? fechas.filter(f => f <= valor).length - 1 : fechas.length - 1;
-      this.posicionSlider.set(Math.max(0, idx));
     }
 
+    input.value = valor; // por si el valor se ajustó y la señal no cambió
     this.redibujarTrapecios();
   }
 
   limpiarFechas(): void {
-    this.fechaDesde.set('');
-    this.fechaHasta.set('');
-    this.posicionSlider.set(Math.max(0, this.fechasDisponibles().length - 1));
+    this.reiniciarFechas();
     this.redibujarTrapecios();
   }
 
+  /** Extremo izquierdo del slider: no puede pasar al derecho. */
+  cambiarSliderDesde(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const i = Math.min(Number(input.value), this.indiceHasta());
+    input.value = String(i);
+
+    this.fechaDesde.set(this.fechasDisponibles()[i] ?? '');
+    this.redibujarTrapecios();
+  }
+
+  /** Extremo derecho del slider: no puede pasar al izquierdo. */
+  cambiarSliderHasta(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const i = Math.max(Number(input.value), this.indiceDesde());
+    input.value = String(i);
+
+    this.fechaHasta.set(this.fechasDisponibles()[i] ?? '');
+    this.redibujarTrapecios();
+  }
+
+  /** Registros del shifting elegido dentro del período desde–hasta. */
   private registrosFiltrados(): RegistroDepositacion[] {
     const desde = this.fechaDesde();
     const hasta = this.fechaHasta();
 
-    if (!desde && !hasta) return this.registros;
-
-    return this.registros.filter(r => {
-      const fecha = String((r as any).fecha ?? '').slice(0, 10);
+    return this.registrosDelShifting().filter(r => {
+      const fecha = soloFecha(r.fecha);
       if (!fecha) return false; // sin fecha: se excluye al filtrar
       return (!desde || fecha >= desde) && (!hasta || fecha <= hasta);
     });
@@ -577,18 +909,6 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
   private redibujarTrapecios(): void {
     if (!this.mesasPorId.size) return; // aún no cargan las mesas
     this.dibujarTrapecios(this.construirDepositaciones(this.registrosFiltrados()));
-  }
-
-
-
-  cambiarSlider(event: Event): void {
-    const i = Number((event.target as HTMLInputElement).value);
-    const fechas = this.fechasDisponibles();
-
-    this.posicionSlider.set(i);
-    this.fechaHasta.set(i >= fechas.length - 1 ? '' : fechas[i]);
-
-    this.redibujarTrapecios();
   }
 
   // ═══════════════════════════════════════════
@@ -605,6 +925,7 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
       .sort((a, b) => a.codigo - b.codigo);
 
     const sinMesas: number[] = [];
+    const criticos: L.Polygon[] = [];
 
     for (const d of depositaciones) {
       const ids = mesasPorCodigo
@@ -622,13 +943,15 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
         secciones.push(ids.slice(i, i + MAX_MESAS_POR_POLIGONO));
       }
 
-      secciones.forEach((seccion, index) => {
+      const critica = this.areasCriticas() && d.ugm24 > UMBRAL_CRITICO_UGM24;
+
+      secciones.forEach(seccion => {
         const latLngs = this.construirTrapecio(seccion, d.posicion, d.altura);
         if (!latLngs) return;
 
-        L.polygon(latLngs, {
-          color: d.color,
-          weight: 2,
+        const poligono = L.polygon(latLngs, {
+          color: critica ? COLOR_BORDE_CRITICO : d.color,
+          weight: critica ? 4 : 2,
           fillColor: d.color,
           fillOpacity: 0.45,
         })
@@ -639,11 +962,17 @@ export class ComposicionMesas implements AfterViewInit, OnDestroy {
             Lugar: ${d.posicion}<br>
             Altura: ${d.altura} m<br>
             UGM mayor: ${d.ugmMayor}<br>
-            Valor UGM: ${(d.valorUgmMayor * 100).toFixed(2)}%
+            Valor UGM: ${(d.valorUgmMayor * 100).toFixed(2)}%<br>
+            UGM 24: ${(d.ugm24 * 100).toFixed(2)}%
           `)
           .addTo(this.capaTrapecios);
+
+        if (critica) criticos.push(poligono);
       });
     }
+
+    // Bordes rojos por encima de los trapecios vecinos
+    criticos.forEach(p => p.bringToFront());
 
     if (sinMesas.length) {
       console.warn('[TRAPECIOS] Depositaciones sin mesas en el último shifting (gid):', sinMesas);

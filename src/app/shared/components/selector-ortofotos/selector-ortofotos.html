@@ -1,0 +1,51 @@
+@if (cargando()) {
+  <span class="estado">Cargando ortofotos…</span>
+} @else if (error()) {
+  <span class="estado error">No se pudo cargar el listado de ortofotos</span>
+} @else if (gidSeleccionado() === null) {
+  <span class="estado">No hay ortofotos disponibles</span>
+} @else {
+  <div class="filtros">
+    <label>
+      Año
+      <select [disabled]="deshabilitado()" (change)="cambiarAnio($event)">
+        @for (a of anios(); track a) {
+          <option [value]="a" [selected]="a === anio()">{{ a }}</option>
+        }
+      </select>
+    </label>
+
+    <label>
+      Mes
+      <select [disabled]="deshabilitado()" (change)="cambiarMes($event)">
+        @for (m of meses(); track m.mes) {
+          <option [value]="m.mes" [selected]="m.mes === mes()">{{ m.nombre }}</option>
+        }
+      </select>
+    </label>
+  </div>
+
+  <label>
+    Semana
+    <select [disabled]="deshabilitado()" (change)="cambiarSemana($event)">
+      @for (s of semanas(); track s.semana) {
+        <option [value]="s.semana" [selected]="s.semana === semana()">{{ s.etiqueta }}</option>
+      }
+    </select>
+  </label>
+
+  <label>
+    Ortofoto
+    <select [disabled]="deshabilitado()" (change)="cambiarOrtofoto($event)">
+      @for (o of ortofotosSemana(); track o.info.gid) {
+        <option
+          [value]="o.info.gid"
+          [selected]="o.info.gid === gidSeleccionado()"
+          [title]="o.info.nombre"
+        >
+          {{ o.nombre }}
+        </option>
+      }
+    </select>
+  </label>
+}

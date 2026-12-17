@@ -1,0 +1,12 @@
+{
+  "/api": {
+    "target": "https://a2mgdemo.emt.cl",
+    "secure": true,
+    "changeOrigin": true
+  },
+  "/consultas": {
+    "target": "http://10.10.10.238:9955",
+    "secure": false,
+    "changeOrigin": true
+  }
+}

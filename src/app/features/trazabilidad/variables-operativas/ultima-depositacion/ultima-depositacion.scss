@@ -378,3 +378,19 @@ th.ordenable:hover {
   aspect-ratio: 222 / 168;
   color: currentColor; // negro o blanco según el fondo de la casilla
 }
+
+// Formato de la fecha bajo "Fecha": va fuera del flujo para que "Fecha" quede
+// centrada a la misma altura que los demás encabezados
+.th-fecha {
+  position: relative;
+}
+
+.formato-fecha {
+  position: absolute;
+  top: calc(50% + 0.65em);
+  left: 0;
+  right: 0;
+  font-size: 0.75em;
+  font-weight: 400;
+  opacity: 0.7;
+}
